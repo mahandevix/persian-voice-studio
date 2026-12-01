@@ -3,4 +3,4 @@ starlette==1.10.0
 uvicorn==0.54.0
 python-multipart==0.0.34
 numpy==1.26.4
-soundfile==0.13.1
+soundfile==0.14.0
