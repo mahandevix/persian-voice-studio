@@ -1,0 +1,11 @@
+# Model integration
+
+FastAPI serves the production React interface and coordinates three independent operations. Runtime setup uses a fixed pip requirements file inside the virtual environment. Model provisioning verifies artifacts before registering them under the operating-system data folder. Synthesis runs in one persistent subprocess, serializes jobs, and can be interrupted by stopping the worker. SQLite holds profiles and history metadata. WAV is generated at the upstream engine's sample rate, and MP3 export uses libsndfile.
+
+The Persian engine comes from the official Hugging Face model repository at the revision in `backend/models.py`. The app uses that engine's normalization, segmentation, native sample rate and sampling controls. The adapter redirects its base-model loader to local verified files and restores the default conditionals when switching back from a reference voice. Upstream code and weights are fetched during setup. The app does not bundle them. The 3.21 GB estimate is based on publisher file sizes. The transfer UI shows actual HTTP totals per file. Presets start from the model card's recommended parameter ranges and have not undergone listening tests.
+
+CPU is the conservative default pending end-to-end testing. Explicit MPS and CUDA selection depends on PyTorch detection. Test the actual selected device with the Setup action. No benchmark or hardware minimum has been established.
+
+## Runtime download estimates
+
+The ranges budget for compressed packages in a fresh default PyPI environment. PyTorch 2.6.0 alone is 66.5 MB for CPython 3.11 on Apple Silicon and 204.2 MB on Windows x64. The remaining range covers audio processing, numerical libraries, and upstream Chatterbox dependencies. Dependency resolution, Python version, existing packages, and wheel caches affect the transfer. The suggested working space is an allowance for unpacking and pip's temporary files. Full clean installations have not been measured. Estimates exclude the optional Python installer, model weights, and separate CUDA distributions. [PyTorch wheels](https://pypi.org/project/torch/2.6.0/#files) · [Chatterbox dependencies](https://pypi.org/project/chatterbox-tts/0.1.7/) · [Python installers](https://www.python.org/downloads/release/python-31210/)
