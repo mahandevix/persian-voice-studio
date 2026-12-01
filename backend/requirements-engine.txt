@@ -1,5 +1,5 @@
 chatterbox-tts==0.1.7
-torch==2.6.0
+torch==2.15.0
 torchaudio==2.6.0
 numpy==1.26.4
 soundfile==0.13.1
