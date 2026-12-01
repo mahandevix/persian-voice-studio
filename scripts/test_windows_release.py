@@ -121,6 +121,7 @@ def exercise_studio(root, data):
                 raise RuntimeError("The generated WAV has less than half a second of audio.")
             if not any(audio.readframes(audio.getnframes())):
                 raise RuntimeError("The generated WAV is silent.")
+            print(f"Generated a {audio.getnframes() / audio.getframerate():.2f}-second WAV.", flush=True)
         request("/api/stop", {})
         if server.wait(timeout=20) != 0:
             raise RuntimeError("The studio did not shut down cleanly.")
@@ -132,8 +133,9 @@ def exercise_studio(root, data):
 
 
 if __name__ == "__main__":
-    if os.name != "nt":
-        raise SystemExit("Run this smoke test on Windows.")
-    with tempfile.TemporaryDirectory(prefix="pvs-release-") as work:
-        directory = Path(work)
-        exercise_studio(install_release(directory), directory / "studio-data")
+    if os.name != "nt" or "RUNNER_TEMP" not in os.environ:
+        raise SystemExit("Run this smoke test on the hosted Windows runner.")
+    # The disposable runner owns this directory. Windows can still hold DLL
+    # handles after shutdown, so leave cleanup to the runner.
+    directory = Path(tempfile.mkdtemp(prefix="pvs-release-", dir=os.environ["RUNNER_TEMP"]))
+    exercise_studio(install_release(directory), directory / "studio-data")
