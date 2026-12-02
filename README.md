@@ -6,7 +6,7 @@
 
 Vajin generates Persian speech locally with Chatterbox Persian Expressive V2.5. The browser interface supports reference voices, generation history, and WAV/MP3 exports. In **Paragraph narration**, separate paragraphs with blank lines, generate each section, and download the complete narration as one WAV file. The editor accepts up to 2,000 characters.
 
-> **0.1.3** is the current stable release. CPU speech generation was verified on Apple Silicon and Windows x64 during beta testing. MPS and CUDA still need verification.
+> **0.1.3** is the current stable release. CPU speech generation was verified on Apple Silicon and Windows x64 during beta testing. MPS speech generation was also verified on a Mac with Apple Silicon. CUDA is optional for compatible NVIDIA GPUs and requires a CUDA-enabled PyTorch installation. It is not available on Apple Silicon and has not been verified with Vajin.
 
 ## Install
 
