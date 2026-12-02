@@ -25,7 +25,7 @@ export type Status = {
 let token = ""
 
 export class ApiError extends Error {
-  constructor(message: string, readonly detail: unknown) {
+  constructor(message: string, readonly detail: unknown, readonly status: number) {
     super(message)
   }
 }
@@ -40,7 +40,7 @@ async function request(path: string, method: string, data?: FormData | object): 
   if (!response.ok) {
     const error = await response.json().catch(() => null)
     const detail = error?.detail
-    throw new ApiError(typeof detail === "string" ? detail : (detail?.message ?? detail?.[0]?.msg ?? `HTTP ${response.status}`), detail)
+    throw new ApiError(typeof detail === "string" ? detail : (detail?.message ?? detail?.[0]?.msg ?? `HTTP ${response.status}`), detail, response.status)
   }
   return response
 }

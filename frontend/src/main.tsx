@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client"
 import { AddIcon, BookIcon, CheckIcon, DownIcon, EditorIcon, FlagIcon, HistoryIcon, PlayIcon, RepeatIcon, SettingsIcon, VoiceIcon, MusicIcon } from "./solar-icons"
 import { api, ApiError, exportNarration, type Entry, type Options, type Page, type Prefs, type Status, type Voice } from "./api"
 import { NarrationOutput, updateNarration, type Paragraph } from "./narration"
-import { PronunciationDialog, PronunciationDictionary, selectedPronunciationWord } from "./pronunciation"
+import { PronunciationDialog, PronunciationPage, selectedPronunciationWord } from "./pronunciation"
 import { Button, Select } from "./ui"
 import "./style.css"
 
@@ -352,7 +352,7 @@ function App() {
     studio: t("متن فارسی را به گفتار تبدیل کن.", "Turn Persian text into speech."),
     setup: t("محیط پردازش و مدل گفتار را روی این دستگاه آماده کن.", "Prepare the runtime and speech model on this device."),
     voices: t("نمونه‌های صدای مرجع را اضافه و مدیریت کن.", "Add and manage reference recordings."),
-    dictionary: t("به واژه‌ها املای فارسیِ اعراب‌دار یا نوشتار آوایی لاتین بده.", "Save vowel-marked Persian or phonetic Latin spellings."),
+    dictionary: "",
     history: "",
     settings: "",
   }
@@ -369,20 +369,16 @@ function App() {
     </aside>
     <main>
       <div className="content">
-        <header className="page-header">
+        {page !== "dictionary" && <header className="page-header">
           {currentPage && <h1>{t(currentPage[1], currentPage[2])}</h1>}
           {page && description[page] && <p>{description[page]}</p>}
-        </header>
+        </header>}
         {message && <div role="alert" className="error note" dir="auto">{message}</div>}
         {page && connectionLost && <p role="status" className="note">{t("اتصال به سرور محلی قطع شده. دوباره در حال اتصال هستیم.", "Connection to the local server was lost. Reconnecting…")}</p>}
         {stopped ? <p>{t("سرور متوقف شد. برای ادامه برنامه را دوباره اجرا کنید.", "The server stopped. Launch the application again to continue.")}</p> :
           status && page && <>
           {page === "setup" && <Setup status={status} t={t} action={action} openStudio={() => setPage("studio")} />}
-          {page === "dictionary" && <div className="page-stack">
-            <Panel title={t("مدیریت تلفظ‌ها", "Manage pronunciations")} icon={<BookIcon size={18} />}>
-              <PronunciationDictionary t={t} />
-            </Panel>
-          </div>}
+          {page === "dictionary" && <PronunciationPage t={t} />}
           {page === "studio" && <>
 
             {!ready && <p className="note">{t("برای تولید صدا، راه‌اندازی را کامل کنید.", "Complete setup to generate speech.")} <Button variant="outline" onClick={() => setPage("setup")}>{t("راه‌اندازی", "Setup")}</Button></p>}
@@ -405,8 +401,8 @@ function App() {
                     }}
                     placeholder={t("متن فارسی را اینجا بنویسید…", "Write your Persian text here…")} />
                   {selectedWord && <div className="row">
-                    <Button variant="outline" aria-haspopup="dialog" aria-keyshortcuts="Alt+Shift+D" onClick={() => setPronunciationSelection(selectedWord)}>
-                      {t("ثبت تلفظ", "Save pronunciation")} <kbd dir="ltr">Alt+Shift+D</kbd>
+                    <Button variant="outline" className="pronunciation-action" aria-haspopup="dialog" aria-keyshortcuts="Alt+Shift+D" onClick={() => setPronunciationSelection(selectedWord)}>
+                      {t("ثبت تلفظ", "Save pronunciation")} <kbd dir="ltr" aria-hidden="true">Alt + Shift + D</kbd>
                     </Button>
                   </div>}
                   {pronunciationSelection && <PronunciationDialog selection={pronunciationSelection} t={t} onClose={() => setPronunciationSelection("")} />}
