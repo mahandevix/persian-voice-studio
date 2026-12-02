@@ -19,7 +19,7 @@ export type Status = {
     download_progress?: { saved: number; total: number }
     job: { state: string; error?: string; file?: string; phase?: string; speed?: number }
   }
-  generation: { state: string; checked?: boolean; item?: Entry; started?: number; device?: string; error?: string }
+  generation: { state: string; id?: string; checked?: boolean; item?: Entry; started?: number; device?: string; error?: string }
 }
 
 let token = ""
@@ -30,7 +30,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = unknown>(path: string, method = "GET", data?: FormData | object): Promise<T> {
+async function request(path: string, method: string, data?: FormData | object): Promise<Response> {
   const headers: Record<string, string> = {}
   if (method !== "GET") headers["x-studio-token"] = token
   if (data && !(data instanceof FormData)) headers["Content-Type"] = "application/json"
@@ -42,7 +42,17 @@ export async function api<T = unknown>(path: string, method = "GET", data?: Form
     const detail = error?.detail
     throw new ApiError(typeof detail === "string" ? detail : (detail?.message ?? detail?.[0]?.msg ?? `HTTP ${response.status}`), detail)
   }
+  return response
+}
+
+export async function api<T = unknown>(path: string, method = "GET", data?: FormData | object): Promise<T> {
+  const response = await request(path, method, data)
   const value = await response.json()
   if (path === "status") token = value.token
   return value
+}
+
+export async function exportNarration(clips: string[]): Promise<Blob> {
+  const response = await request("narration/export", "POST", { clips })
+  return response.blob()
 }
