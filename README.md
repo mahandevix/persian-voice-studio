@@ -4,11 +4,11 @@
 
 Persian Voice Studio generates Persian speech locally with Chatterbox Persian Expressive V2.5. The browser interface supports reference voices, generation history, and WAV/MP3 exports.
 
-> **0.1.1-beta.1** targets Apple Silicon macOS and Windows 10/11 x64. Persian inference on Apple Silicon CPU has been verified. Clean installation and end-to-end inference on Windows, MPS and CUDA still need verification.
+> **0.1.1-beta.1** is a public beta. Persian speech generation on Apple Silicon CPU is verified. The published ZIP passed clean installation, model download and CPU speech generation on [Windows Server 2022 x64](https://github.com/mahandevix/persian-voice-studio/actions/runs/46773633304). Desktop Windows 10/11, MPS and CUDA still need verification.
 
 ## Install
 
-1. Download `PersianVoiceStudio-v0.1.1-beta.1.zip` from **GitHub Releases → Assets** and extract it. The release includes the built interface.
+1. Download `PersianVoiceStudio-v0.1.1-beta.1.zip` from the [release notes](https://github.com/mahandevix/persian-voice-studio/releases/tag/v0.1.1-beta.1) and extract it. The release includes the built interface.
 2. Install compatible Python **3.11 or 3.12** if needed. [Official Python 3.12.10 installers](https://www.python.org/downloads/release/python-31210/) include macOS Universal 2 and Windows x64 builds. On Windows, enable the Python Launcher.
 3. On macOS, run `setup.command` or `bash setup.command` from the extracted directory. On Windows, run `setup.bat`.
 4. The browser opens at [127.0.0.1:8000](http://127.0.0.1:8000). In **Setup**, install the engine dependencies, download the **3.21 GB** model and select **Test the engine**.
