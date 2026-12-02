@@ -83,7 +83,7 @@ def create_app(request_shutdown=None):
         model.cancel.set()
         generator.stop()
 
-    app = FastAPI(title="Vajin – Persian AI Voice Studio", version="0.1.1", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(title="Vajin – Persian AI Voice Studio", version="0.1.3", lifespan=lifespan, docs_url=None, redoc_url=None)
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):

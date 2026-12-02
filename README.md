@@ -6,11 +6,11 @@
 
 Vajin generates Persian speech locally with Chatterbox Persian Expressive V2.5. The browser interface supports reference voices, generation history, and WAV/MP3 exports. In **Paragraph narration**, separate paragraphs with blank lines, generate each section, and download the complete narration as one WAV file. The editor accepts up to 2,000 characters.
 
-> **0.1.1** is the current stable release. CPU speech generation was verified on Apple Silicon and Windows x64 during beta testing. MPS and CUDA still need verification.
+> **0.1.3** is the current stable release. CPU speech generation was verified on Apple Silicon and Windows x64 during beta testing. MPS and CUDA still need verification.
 
 ## Install
 
-1. Download `Vajin-v0.1.1.zip` from the [release notes](https://github.com/mahandevix/vajin/releases/tag/v0.1.1) and extract it. The archive includes the built interface. `SHA256SUMS.txt` is available on the same release page.
+1. Download `Vajin-v0.1.3.zip` from the [release notes](https://github.com/mahandevix/vajin/releases/tag/v0.1.3) and extract it. The archive includes the built interface. `SHA256SUMS.txt` is available on the same release page.
 2. Install compatible Python **3.11 or 3.12** if needed. [Official Python 3.12.10 installers](https://www.python.org/downloads/release/python-31210/) include macOS Universal 2 and Windows x64 builds. On Windows, enable the Python Launcher.
 3. On macOS, run `setup.command` or `bash setup.command` from the extracted directory. On Windows, run `setup.bat`.
 4. The browser opens at [127.0.0.1:8000](http://127.0.0.1:8000). In **Setup**, install the engine dependencies, download the **3.21 GB** model and select **Test the engine**.
@@ -21,6 +21,6 @@ Allow about **6 GB** free on macOS and **7 GB** on Windows for setup and model f
 
 In `frontend`, run `npm install` and `npm run build` with Node 22.12 or later. Run `python scripts/launcher.py setup --install-only` to prepare the web environment, then `python scripts/launcher.py smoke` to start the server, check the built UI and stop it. Install `backend/requirements.txt` and `httpx2` in a test environment to run `python -m unittest discover -s tests -v`.
 
-Web dependencies live in `.venv-web`. The engine uses `.venv`, which allows existing installations to reuse their engine packages. For release builds, run `python scripts/package.py Vajin-v0.1.1.zip` after building the frontend.
+Web dependencies live in `.venv-web`. The engine uses `.venv`, which allows existing installations to reuse their engine packages. For release builds, run `python scripts/package.py Vajin-v0.1.3.zip` after building the frontend.
 
 [Model integration](docs/model-integration.md) · [OpenAPI documentation](http://127.0.0.1:8000/docs) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [MIT license](LICENSE)
