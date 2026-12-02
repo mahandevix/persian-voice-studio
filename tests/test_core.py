@@ -82,8 +82,8 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/history").json(), [])
 
     def test_pronunciations_persist_and_change_only_the_text_sent_to_the_engine(self):
-        source = "«Narration»، narrationی، narration‌های بعدی، narrations، prenarration و كسری."
-        expected = "«نِرِیشِن»، نِرِیشِنی، نِرِیشِن‌های بعدی، narrations، prenarration و کَسْرا."
+        source = "«Narration»، narrationی، narration‌های بعدی، narrations، prenarration، نریشن، نَریشن، كسری و Audio."
+        expected = "«نِرِیشِن»، نِرِیشِنی، نِرِیشِن‌های بعدی، narrations، prenarration، نِرِیشِن، نَریشن، کَسْرا و awdio."
         with patch.object(Provisioner, "status", return_value={"ready": True, "job": {"state": "done"}}), \
                 patch("backend.app.Runtime", return_value=SimpleNamespace(job={"state": "ready", "devices": ["cpu"]})), \
                 patch("backend.app.Generator.start", return_value={"state": "running"}) as start:
@@ -91,7 +91,10 @@ class ApiTests(unittest.TestCase):
             from fastapi.testclient import TestClient
 
             path = "/api/pronunciations"
-            for word, pronunciation in [("narration", "نَرِیشِن"), ("Narration", "نِرِیشِن"), ("کسری", "کَسْرا")]:
+            for word, pronunciation in [
+                ("narration", "نَرِیشِن"), ("Narration", "نِرِیشِن"),
+                ("نریشن", "نِرِیشِن"), ("کسری", "کَسْرا"), ("audio", "awdio"),
+            ]:
                 response = self.client.post(path, headers=self.headers, json={"word": word, "pronunciation": pronunciation})
                 self.assertEqual(response.status_code, 200)
             invalid = self.client.post(path, headers=self.headers, json={"word": "two words", "pronunciation": "تِست"})
@@ -100,7 +103,8 @@ class ApiTests(unittest.TestCase):
             with patch.dict(os.environ, {"PVS_DATA_DIR": self.temp.name}):
                 reopened = TestClient(create_app(), base_url="http://127.0.0.1:8000")
             self.addCleanup(reopened.close)
-            self.assertCountEqual([entry["id"] for entry in reopened.get(path).json()], ["narration", "کسری"])
+            self.assertCountEqual([entry["id"] for entry in reopened.get(path).json()],
+                                  ["narration", "نریشن", "کسری", "audio"])
             response = reopened.post("/api/generate", json={"text": source}, headers=self.headers)
             self.assertEqual(response.status_code, 200)
             sent = start.call_args.args[0]

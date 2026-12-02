@@ -4,6 +4,7 @@ import { Button } from "./ui"
 
 type Rule = { id: string; word: string; pronunciation: string }
 type Translate = (fa: string, en: string) => string
+const vowelMarks = /[\u064b-\u0652\u0670]/g
 
 export function PronunciationDictionary({ editor, t }: {
   editor: RefObject<HTMLTextAreaElement | null>
@@ -34,10 +35,13 @@ export function PronunciationDictionary({ editor, t }: {
   function open() {
     const textarea = editor.current
     const selected = textarea?.value.slice(textarea.selectionStart, textarea.selectionEnd).trim() ?? ""
-    const selectedWord = selected.length <= 80 && !/\s/.test(selected) ? selected : ""
+    const spelling = selected.replace(vowelMarks, "")
+    const selectedWord = spelling.length <= 80 && selected.length <= 120 && !/\s/.test(selected) ? spelling : ""
+    const marked = Boolean(selectedWord) && selectedWord !== selected
+    const initialPronunciation = selectedWord && /\p{Script=Arabic}/u.test(selected) ? selected : ""
     setRules([])
     setWord(selectedWord)
-    setPronunciation("")
+    setPronunciation(initialPronunciation)
     dialog.current?.showModal()
     if (selectedWord) pronunciationInput.current?.focus()
     else wordInput.current?.focus()
@@ -45,7 +49,9 @@ export function PronunciationDictionary({ editor, t }: {
       const saved = await api<Rule[]>("pronunciations")
       setRules(saved)
       const existing = saved.find(rule => rule.word.toLowerCase() === selectedWord.toLowerCase())
-      if (existing) setPronunciation(existing.pronunciation)
+      if (existing && !marked) {
+        setPronunciation(current => current === initialPronunciation ? existing.pronunciation : current)
+      }
     })
   }
 
@@ -66,10 +72,10 @@ export function PronunciationDictionary({ editor, t }: {
         <h2 id="pronunciation-title">{title}</h2>
         <Button variant="ghost" onClick={() => dialog.current?.close()}>{t("بستن", "Close")}</Button>
       </div>
-      <p>{t("واژه‌ای را در متن انتخاب کنید یا اینجا بنویسید. تلفظ ذخیره‌شده در همهٔ متن‌ها هنگام تولید صدا اعمال می‌شود.",
-        "Select a word in the editor or enter it here. Saved pronunciations apply whenever you generate speech.")}</p>
+      <p>{t("واژه را از متن انتخاب کنید یا اینجا بنویسید. برای تلفظ می‌توانید املای فارسیِ اعراب‌دار یا نوشتار آواییِ لاتین ذخیره کنید.",
+        "Select a word in the editor or enter it here. Save a vowel-marked Persian spelling or a Latin phonetic spelling.")}</p>
       <form className="stack" onSubmit={save}>
-        <label>{t("واژه", "Word")}
+        <label>{t("واژه در متن", "Word in text")}
           <input ref={wordInput} dir="auto" required maxLength={80} value={word} onChange={event => setWord(event.target.value)} />
         </label>
         <label>{t("این‌طور بخوان", "Read as")}
