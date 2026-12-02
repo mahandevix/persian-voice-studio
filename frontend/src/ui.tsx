@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from "class-variance-authority"
 import { clsx } from "clsx"
-import type { ButtonHTMLAttributes, SelectHTMLAttributes } from "react"
+import type { ComponentPropsWithRef, SelectHTMLAttributes } from "react"
 import { twMerge } from "tailwind-merge"
 import { DownIcon } from "./solar-icons"
 
@@ -18,7 +18,7 @@ const buttonVariants = cva(
   },
 )
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof buttonVariants>
+type ButtonProps = ComponentPropsWithRef<"button"> & VariantProps<typeof buttonVariants>
 
 export function Button({ className, variant, type = "button", ...props }: ButtonProps) {
   return <button type={type} className={twMerge(clsx(buttonVariants({ variant }), className))} {...props} />

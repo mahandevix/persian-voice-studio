@@ -81,6 +81,68 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/generate", headers=self.headers, json={"text": " "}).status_code, 422)
         self.assertEqual(self.client.get("/api/history").json(), [])
 
+    def test_clear_history_removes_only_generated_audio_and_can_be_retried(self):
+        store = Storage(Path(self.temp.name))
+        outputs = [store.path / "output" / f"{uuid4().hex}.wav" for _ in range(3)]
+        for output in outputs:
+            store.put("history", {"id": output.stem, "text": "آزمایش"})
+        for output in outputs[:2]:
+            output.write_bytes(b"audio")
+        # A path that cannot be unlinked simulates a file the OS will not remove.
+        outputs[1].unlink()
+        outputs[1].mkdir()
+        reference = store.path / "voices" / f"{uuid4().hex}.wav"
+        reference.write_bytes(b"reference")
+        store.put("voices", {"id": reference.stem, "name": "Sample"})
+
+        self.assertEqual(self.client.delete("/api/history").status_code, 403)
+        response = self.client.delete("/api/history", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"deleted": 2, "failed": 1})
+        self.assertFalse(outputs[0].exists())
+        self.assertEqual([entry["id"] for entry in store.list("history")], [outputs[1].stem])
+        self.assertTrue(reference.exists())
+        self.assertEqual(store.list("voices")[0]["id"], reference.stem)
+
+        outputs[1].rmdir()
+        response = self.client.delete("/api/history", headers=self.headers)
+        self.assertEqual(response.json(), {"deleted": 1, "failed": 0})
+        self.assertEqual(self.client.get("/api/history").json(), [])
+
+    def test_pronunciations_persist_and_change_only_the_text_sent_to_the_engine(self):
+        source = "«Narration»، narrationی، narration‌های بعدی، narrations، prenarration، نریشن، نَریشن، كسری و Audio."
+        expected = "«نِرِیشِن»، نِرِیشِنی، نِرِیشِن‌های بعدی، narrations، prenarration، نِرِیشِن، نَریشن، کَسْرا و awdio."
+        with patch.object(Provisioner, "status", return_value={"ready": True, "job": {"state": "done"}}), \
+                patch("backend.app.Runtime", return_value=SimpleNamespace(job={"state": "ready", "devices": ["cpu"]})), \
+                patch("backend.app.Generator.start", return_value={"state": "running"}) as start:
+            from backend.app import create_app
+            from fastapi.testclient import TestClient
+
+            path = "/api/pronunciations"
+            for word, pronunciation in [
+                ("narration", "نَرِیشِن"), ("Narration", "نِرِیشِن"),
+                ("نریشن", "نِرِیشِن"), ("کسری", "کَسْرا"), ("audio", "awdio"),
+            ]:
+                response = self.client.post(path, headers=self.headers, json={"word": word, "pronunciation": pronunciation})
+                self.assertEqual(response.status_code, 200)
+            invalid = self.client.post(path, headers=self.headers, json={"word": "two words", "pronunciation": "تِست"})
+            self.assertEqual(invalid.status_code, 422)
+
+            with patch.dict(os.environ, {"PVS_DATA_DIR": self.temp.name}):
+                reopened = TestClient(create_app(), base_url="http://127.0.0.1:8000")
+            self.addCleanup(reopened.close)
+            self.assertCountEqual([entry["id"] for entry in reopened.get(path).json()],
+                                  ["narration", "نریشن", "کسری", "audio"])
+            response = reopened.post("/api/generate", json={"text": source}, headers=self.headers)
+            self.assertEqual(response.status_code, 200)
+            sent = start.call_args.args[0]
+            self.assertEqual(sent["text"], source)
+            self.assertEqual(sent["spoken_text"], expected)
+
+            self.assertEqual(reopened.delete(f"{path}/narration", headers=self.headers).status_code, 200)
+            reopened.post("/api/generate", json={"text": "narrationی"}, headers=self.headers)
+            self.assertEqual(start.call_args.args[0]["spoken_text"], "narrationی")
+
     def test_narration_export_uses_selected_versions_in_order(self):
         store = Storage(Path(self.temp.name))
         clips = []

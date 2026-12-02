@@ -1,4 +1,4 @@
-export type Page = "setup" | "studio" | "voices" | "history" | "settings"
+export type Page = "setup" | "studio" | "voices" | "dictionary" | "history" | "settings"
 export type Prefs = { language: "fa" | "en"; theme: "system" | "dark" | "light"; device: string }
 export type Options = { exaggeration: number; temperature: number; cfg_weight: number; repetition_penalty: number; seed: number | null }
 export type Voice = { id: string; name: string; description: string; duration: number }
@@ -25,7 +25,7 @@ export type Status = {
 let token = ""
 
 export class ApiError extends Error {
-  constructor(message: string, readonly detail: unknown) {
+  constructor(message: string, readonly detail: unknown, readonly status: number) {
     super(message)
   }
 }
@@ -40,7 +40,7 @@ async function request(path: string, method: string, data?: FormData | object): 
   if (!response.ok) {
     const error = await response.json().catch(() => null)
     const detail = error?.detail
-    throw new ApiError(typeof detail === "string" ? detail : (detail?.message ?? detail?.[0]?.msg ?? `HTTP ${response.status}`), detail)
+    throw new ApiError(typeof detail === "string" ? detail : (detail?.message ?? detail?.[0]?.msg ?? `HTTP ${response.status}`), detail, response.status)
   }
   return response
 }

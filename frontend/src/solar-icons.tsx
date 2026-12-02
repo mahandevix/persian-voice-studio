@@ -16,10 +16,37 @@ export const MusicIcon = solar(<g stroke="currentColor" strokeLinecap="round" st
   <ellipse cx="18" cy="14" rx="3" ry="2.5" />
 </g>)
 
+export const BookIcon = solar(<g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+  <path d="M12 6C9.3 4 6.4 3.5 3 4.5v14c3.4-1 6.3-.5 9 1.5 2.7-2 5.6-2.5 9-1.5v-14C17.6 3.5 14.7 4 12 6Z" />
+  <path d="M12 6v14M6 9c1.2-.1 2.3.2 3.5.8M14.5 9.8c1.2-.6 2.3-.9 3.5-.8" data-solar-secondary="" />
+</g>)
+
 export const CheckIcon = solar(<>
   <circle cx="12" cy="12" r="10" strokeLinecap="round" stroke="currentColor" data-solar-secondary="" />
   <path d="M8.5 12.5L10.5 14.5L15.5 9.5" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />
 </>)
+
+export const HelpIcon = solar(<g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+  <circle cx="12" cy="12" r="9" />
+  <path d="M9.5 9.5a2.5 2.5 0 1 1 4.2 1.8c-1 .9-1.7 1.1-1.7 2.7M12 17h.01" />
+</g>)
+
+export const GlobeIcon = solar(<g stroke="currentColor" strokeLinecap="round">
+  <circle cx="12" cy="12" r="9" />
+  <ellipse cx="12" cy="12" rx="4" ry="9" />
+  <path d="M3 12h18" />
+</g>)
+
+export const ChipIcon = solar(<g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+  <rect x="5" y="5" width="14" height="14" rx="3" />
+  <rect x="9" y="9" width="6" height="6" rx="1" />
+  <path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3" />
+</g>)
+
+export const DatabaseIcon = solar(<g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+  <ellipse cx="12" cy="6" rx="8" ry="3" />
+  <path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
+</g>)
 
 export const DownIcon = solar(<>
   <g transform="rotate(90 12 12)">

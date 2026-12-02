@@ -36,6 +36,7 @@ def load_engine(directory, device):
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     check_watermarker()
+    import torch
     from chatterbox import mtl_tts
 
     spec = importlib.util.spec_from_file_location("persian_tts_engine", directory / "persian_tts_engine.py")
@@ -54,7 +55,9 @@ def load_engine(directory, device):
                 os.link(directory / name, local / name)
             os.link(directory / CHECKPOINT, local / "t3_mtl23ls_v2.safetensors")
             return base.from_local(local, device)
-    with patch.object(base, "from_pretrained", side_effect=load_local):
+    # Moving the saved speaker embedding to an accelerator can otherwise
+    # attach a gradient graph, which prevents copying the voice defaults.
+    with torch.no_grad(), patch.object(base, "from_pretrained", side_effect=load_local):
         engine = module.PersianCommercialTTS(str(directory / CHECKPOINT), device=device, load_ezafe=False)
     engine.default_conditionals = copy.deepcopy(engine.model.conds)
     return engine
@@ -84,7 +87,8 @@ def worker(connection, directory, device):
                 connection.send({"ok": True})
                 continue
             import numpy as np
-            audio = engine.synthesize(job["text"], audio_prompt_path=job.get("reference"), **job["options"])
+            audio = engine.synthesize(job.get("spoken_text", job["text"]),
+                                      audio_prompt_path=job.get("reference"), **job["options"])
             pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2")
             with wave.open(job["output"], "wb") as output:
                 output.setparams((1, 2, engine.sr, 0, "NONE", "not compressed"))
