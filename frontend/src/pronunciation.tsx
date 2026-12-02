@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type RefObject } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { api } from "./api"
 import { Button } from "./ui"
 
@@ -6,19 +6,64 @@ type Rule = { id: string; word: string; pronunciation: string }
 type Translate = (fa: string, en: string) => string
 const vowelMarks = /[\u064b-\u0652\u0670]/g
 
-export function PronunciationDictionary({ editor, t }: {
-  editor: RefObject<HTMLTextAreaElement | null>
+export function selectedPronunciationWord(editor: HTMLTextAreaElement) {
+  const selected = editor.value.slice(editor.selectionStart, editor.selectionEnd).trim()
+  const unmarked = selected.replace(vowelMarks, "")
+  return unmarked.length <= 80 && selected.length <= 120 &&
+    /\p{L}/u.test(unmarked) && /^[\p{L}\p{M}\p{N}_\u200c]+$/u.test(selected) ? selected : ""
+}
+
+export function PronunciationDialog({ selection, onClose, t }: {
+  selection: string
+  onClose: () => void
   t: Translate
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const wordInput = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+
+  return <dialog ref={dialog} className="pronunciation-dialog" aria-labelledby="pronunciation-title" onClose={onClose}>
+    <div className="spread">
+      <h2 id="pronunciation-title">{t("ثبت تلفظ", "Save pronunciation")}</h2>
+      <Button variant="ghost" onClick={() => dialog.current?.close()}>{t("بستن", "Close")}</Button>
+    </div>
+    <PronunciationDictionary t={t} selection={selection} onSave={() => dialog.current?.close()} />
+  </dialog>
+}
+
+export function PronunciationDictionary({ selection, onSave, t }: {
+  selection?: string
+  onSave?: () => void
+  t: Translate
+}) {
+  const selectedWord = selection?.replace(vowelMarks, "") ?? ""
+  const marked = Boolean(selection && selection !== selectedWord)
+  const initialPronunciation = selection && /\p{Script=Arabic}/u.test(selection) ? selection : ""
   const pronunciationInput = useRef<HTMLInputElement>(null)
   const [rules, setRules] = useState<Rule[]>([])
-  const [word, setWord] = useState("")
-  const [pronunciation, setPronunciation] = useState("")
-  const [busy, setBusy] = useState(false)
+  const [word, setWord] = useState(selectedWord)
+  const [pronunciation, setPronunciation] = useState(initialPronunciation)
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(true)
   const [error, setError] = useState("")
-  const title = t("واژه‌نامهٔ تلفظ", "Pronunciation dictionary")
+
+  useEffect(() => {
+    let current = true
+    api<Rule[]>("pronunciations").then(saved => {
+      if (!current) return
+      setRules(saved)
+      const existing = saved.find(rule => rule.word.toLowerCase() === selectedWord.toLowerCase())
+      if (existing && !marked) {
+        setPronunciation(value => value === initialPronunciation ? existing.pronunciation : value)
+      }
+    }).catch(problem => {
+      if (current) setError(problem instanceof Error ? problem.message : String(problem))
+    }).finally(() => {
+      if (current) setBusy(false)
+    })
+    return () => { current = false }
+  }, [selectedWord, initialPronunciation, marked])
 
   async function update(operation: () => Promise<void>) {
     setBusy(true)
@@ -32,27 +77,10 @@ export function PronunciationDictionary({ editor, t }: {
     }
   }
 
-  function open() {
-    const textarea = editor.current
-    const selected = textarea?.value.slice(textarea.selectionStart, textarea.selectionEnd).trim() ?? ""
-    const spelling = selected.replace(vowelMarks, "")
-    const selectedWord = spelling.length <= 80 && selected.length <= 120 && !/\s/.test(selected) ? spelling : ""
-    const marked = Boolean(selectedWord) && selectedWord !== selected
-    const initialPronunciation = selectedWord && /\p{Script=Arabic}/u.test(selected) ? selected : ""
-    setRules([])
-    setWord(selectedWord)
-    setPronunciation(initialPronunciation)
-    dialog.current?.showModal()
-    if (selectedWord) pronunciationInput.current?.focus()
-    else wordInput.current?.focus()
-    void update(async () => {
-      const saved = await api<Rule[]>("pronunciations")
-      setRules(saved)
-      const existing = saved.find(rule => rule.word.toLowerCase() === selectedWord.toLowerCase())
-      if (existing && !marked) {
-        setPronunciation(current => current === initialPronunciation ? existing.pronunciation : current)
-      }
-    })
+  function reset() {
+    setEditing(false)
+    setWord("")
+    setPronunciation("")
   }
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -60,36 +88,33 @@ export function PronunciationDictionary({ editor, t }: {
     void update(async () => {
       const saved = await api<Rule>("pronunciations", "POST", { word: word.trim(), pronunciation: pronunciation.trim() })
       setRules(current => [saved, ...current.filter(rule => rule.id !== saved.id)])
-      setWord("")
-      setPronunciation("")
+      reset()
+      onSave?.()
     })
   }
 
-  return <>
-    <Button variant="outline" aria-haspopup="dialog" disabled={busy} onClick={open}>{title}</Button>
-    <dialog ref={dialog} className="pronunciation-dialog" aria-labelledby="pronunciation-title">
-      <div className="spread">
-        <h2 id="pronunciation-title">{title}</h2>
-        <Button variant="ghost" onClick={() => dialog.current?.close()}>{t("بستن", "Close")}</Button>
-      </div>
-      <p>{t("واژه را از متن انتخاب کنید یا اینجا بنویسید. برای تلفظ می‌توانید املای فارسیِ اعراب‌دار یا نوشتار آواییِ لاتین ذخیره کنید.",
-        "Select a word in the editor or enter it here. Save a vowel-marked Persian spelling or a Latin phonetic spelling.")}</p>
-      <form className="stack" onSubmit={save}>
-        <label>{t("واژه در متن", "Word in text")}
-          <input ref={wordInput} dir="auto" required maxLength={80} value={word} onChange={event => setWord(event.target.value)} />
-        </label>
-        <label>{t("این‌طور بخوان", "Read as")}
-          <input ref={pronunciationInput} dir="auto" required maxLength={120} value={pronunciation}
-            onChange={event => setPronunciation(event.target.value)} />
-        </label>
+  return <div className="stack">
+    <form className="stack" onSubmit={save}>
+      <label>{t("واژه در متن", "Word in text")}
+        <input dir="auto" required maxLength={80} readOnly={editing} value={word} onChange={event => setWord(event.target.value)} />
+      </label>
+      <label>{t("این‌طور بخوان", "Read as")}
+        <input ref={pronunciationInput} autoFocus={Boolean(selection)} dir="auto" required maxLength={120} value={pronunciation}
+          onChange={event => setPronunciation(event.target.value)} />
+      </label>
+      <div className="row">
         <Button type="submit" disabled={busy || !word.trim() || !pronunciation.trim()}>{t("ذخیرهٔ تلفظ", "Save pronunciation")}</Button>
-      </form>
-      {error && <p className="error" dir="auto" role="alert">{error}</p>}
-      {rules.length > 0 && <ul className="pronunciation-rules" aria-label={t("تلفظ‌های ذخیره‌شده", "Saved pronunciations")}>
+        {editing && <Button variant="ghost" disabled={busy} onClick={reset}>{t("لغو ویرایش", "Cancel edit")}</Button>}
+      </div>
+    </form>
+    {error && <p className="error" dir="auto" role="alert">{error}</p>}
+    {selection === undefined && (rules.length > 0
+      ? <ul className="pronunciation-rules" aria-label={t("تلفظ‌های ذخیره‌شده", "Saved pronunciations")}>
         {rules.map(rule => <li className="spread" key={rule.id}>
           <span><strong><bdi>{rule.word}</bdi></strong><br /><bdi>{rule.pronunciation}</bdi></span>
           <div className="row">
             <Button variant="ghost" disabled={busy} onClick={() => {
+              setEditing(true)
               setWord(rule.word)
               setPronunciation(rule.pronunciation)
               pronunciationInput.current?.focus()
@@ -98,11 +123,12 @@ export function PronunciationDictionary({ editor, t }: {
               void update(async () => {
                 await api(`pronunciations/${encodeURIComponent(rule.id)}`, "DELETE")
                 setRules(current => current.filter(item => item.id !== rule.id))
+                if (editing && word === rule.word) reset()
               })
             }}>{t("حذف", "Remove")}</Button>
           </div>
         </li>)}
-      </ul>}
-    </dialog>
-  </>
+      </ul>
+      : !busy && !error && <p>{t("هنوز تلفظی ذخیره نشده است.", "No pronunciations saved yet.")}</p>)}
+  </div>
 }

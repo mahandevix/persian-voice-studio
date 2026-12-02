@@ -1,4 +1,4 @@
-export type Page = "setup" | "studio" | "voices" | "history" | "settings"
+export type Page = "setup" | "studio" | "voices" | "dictionary" | "history" | "settings"
 export type Prefs = { language: "fa" | "en"; theme: "system" | "dark" | "light"; device: string }
 export type Options = { exaggeration: number; temperature: number; cfg_weight: number; repetition_penalty: number; seed: number | null }
 export type Voice = { id: string; name: string; description: string; duration: number }

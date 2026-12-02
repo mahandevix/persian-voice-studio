@@ -16,6 +16,11 @@ export const MusicIcon = solar(<g stroke="currentColor" strokeLinecap="round" st
   <ellipse cx="18" cy="14" rx="3" ry="2.5" />
 </g>)
 
+export const BookIcon = solar(<g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+  <path d="M12 6C9.3 4 6.4 3.5 3 4.5v14c3.4-1 6.3-.5 9 1.5 2.7-2 5.6-2.5 9-1.5v-14C17.6 3.5 14.7 4 12 6Z" />
+  <path d="M12 6v14M6 9c1.2-.1 2.3.2 3.5.8M14.5 9.8c1.2-.6 2.3-.9 3.5-.8" data-solar-secondary="" />
+</g>)
+
 export const CheckIcon = solar(<>
   <circle cx="12" cy="12" r="10" strokeLinecap="round" stroke="currentColor" data-solar-secondary="" />
   <path d="M8.5 12.5L10.5 14.5L15.5 9.5" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />

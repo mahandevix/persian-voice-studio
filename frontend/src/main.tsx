@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
-import { AddIcon, CheckIcon, DownIcon, EditorIcon, FlagIcon, HistoryIcon, PlayIcon, RepeatIcon, SettingsIcon, VoiceIcon, MusicIcon } from "./solar-icons"
+import { AddIcon, BookIcon, CheckIcon, DownIcon, EditorIcon, FlagIcon, HistoryIcon, PlayIcon, RepeatIcon, SettingsIcon, VoiceIcon, MusicIcon } from "./solar-icons"
 import { api, ApiError, exportNarration, type Entry, type Options, type Page, type Prefs, type Status, type Voice } from "./api"
 import { NarrationOutput, updateNarration, type Paragraph } from "./narration"
-import { PronunciationDictionary } from "./pronunciation"
+import { PronunciationDialog, PronunciationDictionary, selectedPronunciationWord } from "./pronunciation"
 import { Button, Select } from "./ui"
 import "./style.css"
 
@@ -14,7 +14,9 @@ const presets = [
 ] as const
 const pages = [
   ["studio", "استودیو", "Studio", EditorIcon],
-  ["voices", "صداها", "Voices", VoiceIcon], ["history", "تاریخچه", "History", HistoryIcon],
+  ["voices", "صداها", "Voices", VoiceIcon],
+  ["dictionary", "واژه‌نامه", "Dictionary", BookIcon],
+  ["history", "تاریخچه", "History", HistoryIcon],
   ["settings", "تنظیمات", "Settings", SettingsIcon],
   ["setup", "راه‌اندازی", "Setup", FlagIcon],
 ] as const
@@ -148,7 +150,8 @@ function App() {
   const [voices, setVoices] = useState<Voice[]>([])
   const [history, setHistory] = useState<Entry[]>([])
   const [{ text, paragraphs }, setSpeech] = useState({ text: "", paragraphs: [] as Paragraph[], nextKey: 0 })
-  const speechEditor = useRef<HTMLTextAreaElement>(null)
+  const [selectedWord, setSelectedWord] = useState("")
+  const [pronunciationSelection, setPronunciationSelection] = useState("")
   const [paragraphMode, setParagraphMode] = useState(false)
   const [narrationAudio, setNarrationAudio] = useState(() => new Map<string, string>())
   const [activeParagraph, setActiveParagraph] = useState<string>()
@@ -173,7 +176,10 @@ function App() {
   const t: Translate = (fa, en) => pref.language === "fa" ? fa : en
   const editorOverLimit = text.length > editorCharacterLimit
   const characterLimitLabel = editorCharacterLimit.toLocaleString(pref.language)
-  const setText = (next: string) => setSpeech(current => updateNarration(current, next))
+  const setText = (next: string) => {
+    setSelectedWord("")
+    setSpeech(current => updateNarration(current, next))
+  }
   const refresh = async () => {
     const next = await api<Status>("status")
     setStatus(next)
@@ -346,6 +352,7 @@ function App() {
     studio: t("متن فارسی را به گفتار تبدیل کن.", "Turn Persian text into speech."),
     setup: t("محیط پردازش و مدل گفتار را روی این دستگاه آماده کن.", "Prepare the runtime and speech model on this device."),
     voices: t("نمونه‌های صدای مرجع را اضافه و مدیریت کن.", "Add and manage reference recordings."),
+    dictionary: t("به واژه‌ها املای فارسیِ اعراب‌دار یا نوشتار آوایی لاتین بده.", "Save vowel-marked Persian or phonetic Latin spellings."),
     history: "",
     settings: "",
   }
@@ -354,7 +361,10 @@ function App() {
     <aside className="rail">
       <div className="brand"><img className="brand-mark" src="/vajin-icon-180.png" width={42} height={42} alt="" /><div><strong>{t("واجین", "Vajin")}</strong><small>{t("به واژه‌ها صدا بده.", "Give words a voice.")}</small></div></div>
       <nav aria-label={t("بخش‌های برنامه", "Application sections")}>{pages.map(([id, fa, en, Icon]) =>
-        <button key={id} disabled={!page} aria-current={page === id ? "page" : undefined} onClick={() => setPage(id)}><Icon size={18} weight="line-duotone" />{t(fa, en)}</button>)}</nav>
+        <button key={id} disabled={!page} aria-current={page === id ? "page" : undefined} onClick={() => {
+          if (page !== id) setSelectedWord("")
+          setPage(id)
+        }}><Icon size={18} weight="line-duotone" />{t(fa, en)}</button>)}</nav>
       <div className="local"><span />{t("پردازش روی این دستگاه", "On-device processing")}</div>
     </aside>
     <main>
@@ -368,6 +378,11 @@ function App() {
         {stopped ? <p>{t("سرور متوقف شد. برای ادامه برنامه را دوباره اجرا کنید.", "The server stopped. Launch the application again to continue.")}</p> :
           status && page && <>
           {page === "setup" && <Setup status={status} t={t} action={action} openStudio={() => setPage("studio")} />}
+          {page === "dictionary" && <div className="page-stack">
+            <Panel title={t("مدیریت تلفظ‌ها", "Manage pronunciations")} icon={<BookIcon size={18} />}>
+              <PronunciationDictionary t={t} />
+            </Panel>
+          </div>}
           {page === "studio" && <>
 
             {!ready && <p className="note">{t("برای تولید صدا، راه‌اندازی را کامل کنید.", "Complete setup to generate speech.")} <Button variant="outline" onClick={() => setPage("setup")}>{t("راه‌اندازی", "Setup")}</Button></p>}
@@ -378,8 +393,23 @@ function App() {
                     <Button variant="ghost" aria-pressed={paragraphMode} onClick={() => setParagraphMode(true)}>{t("نریشن پاراگرافی", "Paragraph narration")}</Button>
                   </div>
                   {paragraphMode && <p id="narration-hint">{t("بین پاراگراف‌ها یک سطر خالی بگذارید. صدای هر پاراگراف را در بخش‌های نریشن بسازید.", "Leave a blank line between paragraphs. Generate each paragraph in the narration sections.")}</p>}
-                  <textarea ref={speechEditor} className="editor" dir="auto" aria-label={t("متن گفتار", "Speech text")} aria-describedby={paragraphMode ? "narration-hint editor-count" : "editor-count"} aria-invalid={editorOverLimit || undefined} maxLength={editorCharacterLimit} value={text} onChange={event => setText(event.target.value)} placeholder={t("متن فارسی را اینجا بنویسید…", "Write your Persian text here…")} />
-                  <div className="row"><PronunciationDictionary editor={speechEditor} t={t} /></div>
+                  <textarea className="editor" dir="auto" aria-label={t("متن گفتار", "Speech text")} aria-describedby={paragraphMode ? "narration-hint editor-count" : "editor-count"} aria-invalid={editorOverLimit || undefined} maxLength={editorCharacterLimit} value={text}
+                    onChange={event => setText(event.target.value)}
+                    onSelect={event => setSelectedWord(selectedPronunciationWord(event.currentTarget))}
+                    onKeyDown={event => {
+                      if (event.code !== "KeyD" || !event.altKey || !event.shiftKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return
+                      const word = selectedPronunciationWord(event.currentTarget)
+                      if (!word) return
+                      event.preventDefault()
+                      setPronunciationSelection(word)
+                    }}
+                    placeholder={t("متن فارسی را اینجا بنویسید…", "Write your Persian text here…")} />
+                  {selectedWord && <div className="row">
+                    <Button variant="outline" aria-haspopup="dialog" aria-keyshortcuts="Alt+Shift+D" onClick={() => setPronunciationSelection(selectedWord)}>
+                      {t("ثبت تلفظ", "Save pronunciation")} <kbd dir="ltr">Alt+Shift+D</kbd>
+                    </Button>
+                  </div>}
+                  {pronunciationSelection && <PronunciationDialog selection={pronunciationSelection} t={t} onClose={() => setPronunciationSelection("")} />}
                   <div className="spread"><span id="editor-count">{text.length.toLocaleString(pref.language)} / {characterLimitLabel} {t("نویسه", "characters")} · {text.trim().split(/\s+/).filter(Boolean).length.toLocaleString(pref.language)} {t("واژه", "words")}</span><Button variant="ghost" disabled={!text} onClick={() => setText("")}>{t("پاک کردن", "Clear")}</Button></div>
                   {editorOverLimit && <p className="error">{t(`برای تولید صدا، متن را به ${characterLimitLabel} نویسه یا کمتر برسانید.`, `Shorten the text to ${characterLimitLabel} characters or fewer to generate speech.`)}</p>}
                 </Panel>
