@@ -233,9 +233,24 @@ textarea::placeholder { color: var(--subtle); }
 details summary { cursor: pointer; color: hsl(var(--foreground)); font-size: .89rem; padding-block: 5px; }
 details p { margin-block: 8px; }
 details ul { margin-block: 9px; padding-inline-start: 22px; list-style: disc; }
-.advanced { border-top: 1px solid hsl(var(--border)); padding-block-start: 8px; }
-.advanced label { margin-block: 14px; }
-.advanced small { color: var(--subtle); }
+.advanced { min-width: 0; border-radius: 12px; background: hsl(var(--muted)); }
+.advanced .advanced-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 44px; padding: 10px 12px; border-radius: inherit; font-weight: 650;
+  list-style: none;
+}
+.advanced-summary::-webkit-details-marker { display: none; }
+.advanced-chevron { flex: none; color: var(--subtle); }
+.advanced[open] .advanced-chevron { transform: rotate(180deg); }
+.advanced-content { display: grid; gap: 8px; padding: 0 12px 12px; }
+.advanced-guide-action { justify-self: start; color: var(--subtle); }
+.advanced-control { min-width: 0; border-radius: 9px; padding: 8px; scroll-margin-block: 14px; }
+.advanced-control[data-guided] { background: var(--active); box-shadow: 0 0 0 1px var(--accent-ink); }
+.advanced-guide { display: grid; gap: 8px; margin-block-start: 10px; padding: 12px; border-radius: 8px; background: var(--surface); }
+.advanced-guide h3 { font-weight: 700; color: hsl(var(--foreground)); }
+.advanced .advanced-guide p { margin: 0; font-size: .85rem; }
+.advanced-guide .row { gap: 6px; }
+.advanced-guide .row button { padding-inline: 8px; }
 input[type="range"], input[type="checkbox"], progress { accent-color: rgb(var(--primary)); }
 progress { display: block; width: 100%; height: 8px; margin-block: 10px; }
 .check { display: flex; align-items: center; gap: 8px; }

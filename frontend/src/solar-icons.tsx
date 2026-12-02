@@ -26,6 +26,11 @@ export const CheckIcon = solar(<>
   <path d="M8.5 12.5L10.5 14.5L15.5 9.5" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />
 </>)
 
+export const HelpIcon = solar(<g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+  <circle cx="12" cy="12" r="9" />
+  <path d="M9.5 9.5a2.5 2.5 0 1 1 4.2 1.8c-1 .9-1.7 1.1-1.7 2.7M12 17h.01" />
+</g>)
+
 export const DownIcon = solar(<>
   <g transform="rotate(90 12 12)">
   <path d="M9 5L15 12L9 19" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" data-solar-secondary="" />

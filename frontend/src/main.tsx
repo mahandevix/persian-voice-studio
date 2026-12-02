@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
+import { AdvancedSettings } from "./advanced-settings"
 import { AddIcon, BookIcon, CheckIcon, DownIcon, EditorIcon, FlagIcon, HistoryIcon, RepeatIcon, SettingsIcon, VoiceIcon, MusicIcon } from "./solar-icons"
 import { api, ApiError, exportNarration, type Entry, type Options, type Page, type Prefs, type Status, type Voice } from "./api"
 import { NarrationOutput, updateNarration, type Paragraph } from "./narration"
@@ -425,17 +426,9 @@ function App() {
                   </div>
                   <Button variant="ghost" className="reference-action" onClick={() => setPage("voices")}><AddIcon size={18} />{t("افزودن صدای مرجع", "Add reference voice")}</Button>
                   <label>{t("پیش‌تنظیم", "Preset")}<Select value={preset} onChange={event => { setPreset(event.target.value); setOptions({ ...defaults, exaggeration: presets.find(item => item[0] === event.target.value)?.[2] ?? defaults.exaggeration }) }}><option value="" disabled>{t("سفارشی", "Custom")}</option>{presets.map(([en, fa]) => <option key={en} value={en}>{t(fa, en)}</option>)}</Select></label>
-                  <details className="advanced"><summary>{t("تنظیمات پیشرفته", "Advanced settings")}</summary>
-                    {([
-                      ["exaggeration", "شدت بیان", "Exaggeration", .25, .70, "لهجه و فراز و فرود بیان", "Controls expressiveness and prosody."],
-                      ["temperature", "تنوع بیان", "Temperature", .10, 1, "تنوع نمونه‌گیری", "Controls sampling variation."],
-                      ["cfg_weight", "وزن هدایت", "Guidance weight", 0, 1, "میزان هدایت حین تولید", "Controls classifier-free guidance."],
-                      ["repetition_penalty", "جریمهٔ تکرار", "Repetition penalty", 1, 3, "میزان جلوگیری از تکرار توکن", "Discourages repeated tokens."],
-                    ] as const).map(([key, fa, en, min, max, faInfo, enInfo]) =>
-                      <label className="range" key={key}><span className="spread">{t(fa, en)} <output dir="ltr">{options[key].toFixed(2)}</output></span><input type="range" min={min} max={max} step=".01" value={options[key]} onChange={event => { setOptions({ ...options, [key]: Number(event.target.value) }); setPreset("") }} /><small>{t(faInfo, enInfo)}</small></label>)}
-                    <label>Seed<input type="number" min="0" max="4294967295" dir="ltr" value={options.seed ?? ""} onChange={event => { setOptions({ ...options, seed: event.target.value === "" ? null : Number(event.target.value) }); setPreset("") }} /></label>
-                    <Button variant="outline" onClick={() => { setOptions(defaults); setPreset("Default") }}>{t("بازنشانی", "Reset")}</Button>
-                  </details>
+                  <AdvancedSettings t={t} options={options}
+                    onChange={next => { setOptions(next); setPreset("") }}
+                    onReset={() => { setOptions(defaults); setPreset("Default") }} />
                   {running ? <Button className="w-full generate-action" variant="outline" onClick={() => action("generate/cancel")}>{t("لغو تولید", "Cancel generation")}</Button> :
                     !paragraphMode && <Button className="w-full generate-action" disabled={!ready || !text.trim() || editorOverLimit || Boolean(activeParagraph)} onClick={() => generate(text, voice, options)}>{t("تولید صدا", "Generate speech")}</Button>}
                 </Panel>
