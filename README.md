@@ -4,7 +4,7 @@
 
 Persian Voice Studio generates Persian speech locally with Chatterbox Persian Expressive V2.5. The browser interface supports reference voices, generation history, and WAV/MP3 exports.
 
-> **0.1.1-beta.1** is a public beta. Persian speech generation on Apple Silicon CPU is verified. The published ZIP passed clean installation, model download and CPU speech generation on [Windows Server 2022 x64](https://github.com/mahandevix/persian-voice-studio/actions/runs/46773633304). Desktop Windows 10/11, MPS and CUDA still need verification.
+> **0.1.1-beta.1** is a public beta. Persian speech generation on Apple Silicon CPU is verified. The published ZIP passed clean installation, model download and CPU speech generation on [Windows Server 2022 x64](https://github.com/mahandevix/persian-voice-studio/actions/runs/46773633304). A manual installation on desktop Windows was also successful. MPS and CUDA still need verification.
 
 ## Install
 
