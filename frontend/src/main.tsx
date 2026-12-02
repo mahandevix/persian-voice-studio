@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { AdvancedSettings } from "./advanced-settings"
-import { AddIcon, BookIcon, CheckIcon, DownIcon, EditorIcon, FlagIcon, HistoryIcon, RepeatIcon, SettingsIcon, VoiceIcon, MusicIcon } from "./solar-icons"
+import { AddIcon, BookIcon, CheckIcon, ChipIcon, DatabaseIcon, DownIcon, EditorIcon, FlagIcon, GlobeIcon, HelpIcon, HistoryIcon, MusicIcon, RepeatIcon, SettingsIcon, VoiceIcon } from "./solar-icons"
 import { api, exportNarration, type Entry, type Options, type Page, type Prefs, type Status, type Voice } from "./api"
 import { NarrationOutput, updateNarration, type Paragraph } from "./narration"
 import { PronunciationDialog, PronunciationPage, selectedPronunciationWord } from "./pronunciation"
@@ -435,7 +435,7 @@ function App() {
                   {running ? <Button className="w-full generate-action" variant="outline" onClick={() => action("generate/cancel")}>{t("لغو تولید", "Cancel generation")}</Button> :
                     !paragraphMode && <Button className="w-full generate-action" disabled={!ready || !text.trim() || editorOverLimit || Boolean(activeParagraph)} onClick={() => generate(text, voice, options)}>{t("تولید صدا", "Generate speech")}</Button>}
                 </Panel>
-                <Panel title={t("راهنمای ثبت تلفظ", "Pronunciation help")}>
+                <Panel title={t("راهنمای ثبت تلفظ", "Pronunciation help")} icon={<HelpIcon size={18} />}>
                   <p id="pronunciation-hint" className="pronunciation-hint">
                     {t("روی یک واژه در متن دوبار کلیک کن یا آن را انتخاب کن تا دکمهٔ «ثبت تلفظ» ظاهر شود. دکمه را بزن یا از",
                       "Double-click or select a word in the text to show the Save pronunciation button. Click it or press")}{" "}
@@ -493,18 +493,18 @@ function App() {
           </>}
           {page === "settings" && <>
 
-            <div className="stack page-stack">
-              <Panel title={t("ظاهر و زبان", "Appearance and language")}>
+            <div className="stack page-stack settings-panels">
+              <Panel title={t("ظاهر و زبان", "Appearance and language")} icon={<GlobeIcon size={18} />}>
                 <label>{t("زبان", "Language")}<Select value={pref.language} onChange={event => action("preferences", "PUT", { ...pref, language: event.target.value })}><option value="fa">فارسی</option><option value="en">English</option></Select></label>
                 <label>{t("پوسته", "Theme")}<Select value={pref.theme} onChange={event => action("preferences", "PUT", { ...pref, theme: event.target.value })}><option value="system">{t("سیستم", "System")}</option><option value="light">{t("روشن", "Light")}</option><option value="dark">{t("تیره", "Dark")}</option></Select></label>
               </Panel>
-              <Panel title={t("مدل و پردازش", "Model and processing")}>
+              <Panel title={t("مدل و پردازش", "Model and processing")} icon={<ChipIcon size={18} />}>
                 <p dir="ltr">Chatterbox Persian Expressive V{status.model.version}</p>
                 <label>{t("دستگاه پردازش", "Processing device")}<Select value={pref.device} onChange={event => action("preferences", "PUT", { ...pref, device: event.target.value })}><option value="auto">{t("خودکار", "Auto")}</option>{[...new Set([...status.runtime.devices, pref.device])].filter(item => item !== "auto").map(item => <option key={item} value={item}>{item.toUpperCase()}</option>)}</Select></label>
                 <p>{t("دستگاه فعال", "Active device")} · {status.active_device?.toUpperCase() ?? "—"}</p>
                 <div className="row"><Button variant="outline" onClick={() => setPage("setup")}>{t("مدیریت راه‌اندازی", "Manage setup")}</Button><Button variant="outline" disabled={running} onClick={() => action("model/unload")}>{t("آزادسازی مدل از حافظه", "Unload model")}</Button></div>
               </Panel>
-              <Panel title={t("داده‌ها و برنامه", "Data and application")}>
+              <Panel title={t("داده‌ها و برنامه", "Data and application")} icon={<DatabaseIcon size={18} />}>
                 <p className="path" dir="ltr">{status.data}</p>
                 <p>{t("واجین – استودیوی هوشمند گفتار فارسی", "Vajin – Persian AI Voice Studio")} · <bdi>{status.version}</bdi></p>
                 <div className="row"><a href="https://huggingface.co/ramin-mahmoodi/Chatterbox-Persian-Expressive" target="_blank" rel="noreferrer">{t("منبع و مجوز مدل", "Model source and license")}</a><Button variant="outline" onClick={() => { if (confirm(t("سرور متوقف می‌شود. برای ادامه باید برنامه را دوباره اجرا کنید.", "Stopping the server requires relaunching the application to continue."))) void action("stop") }}>{t("توقف سرور", "Stop server")}</Button></div>

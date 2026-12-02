@@ -31,6 +31,23 @@ export const HelpIcon = solar(<g stroke="currentColor" strokeLinecap="round" str
   <path d="M9.5 9.5a2.5 2.5 0 1 1 4.2 1.8c-1 .9-1.7 1.1-1.7 2.7M12 17h.01" />
 </g>)
 
+export const GlobeIcon = solar(<g stroke="currentColor" strokeLinecap="round">
+  <circle cx="12" cy="12" r="9" />
+  <ellipse cx="12" cy="12" rx="4" ry="9" />
+  <path d="M3 12h18" />
+</g>)
+
+export const ChipIcon = solar(<g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+  <rect x="5" y="5" width="14" height="14" rx="3" />
+  <rect x="9" y="9" width="6" height="6" rx="1" />
+  <path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3" />
+</g>)
+
+export const DatabaseIcon = solar(<g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+  <ellipse cx="12" cy="6" rx="8" ry="3" />
+  <path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
+</g>)
+
 export const DownIcon = solar(<>
   <g transform="rotate(90 12 12)">
   <path d="M9 5L15 12L9 19" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" data-solar-secondary="" />

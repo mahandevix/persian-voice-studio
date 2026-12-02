@@ -74,10 +74,6 @@ export function AdvancedSettings({ options, onChange, onReset, t }: {
       <DownIcon className="advanced-chevron" size={18} />
     </summary>
     <div className="advanced-content">
-      <Button ref={guideButton} variant="ghost" className="advanced-guide-action" aria-expanded={step !== undefined}
-        onClick={() => step === undefined ? setStep(0) : closeGuide()}>
-        <HelpIcon size={16} />{t("راهنمای تنظیمات", "Settings guide")}
-      </Button>
       {settings.map(({ key, min, max, title, help }, index) => {
         const active = step === index
         const name = t(title[0], title[1])
@@ -106,7 +102,13 @@ export function AdvancedSettings({ options, onChange, onReset, t }: {
           </section>}
         </div>
       })}
-      <div className="row"><Button variant="outline" onClick={onReset}>{t("بازنشانی", "Reset")}</Button></div>
+      <div className="row advanced-footer">
+        <Button variant="outline" onClick={onReset}>{t("بازنشانی", "Reset")}</Button>
+        <Button ref={guideButton} variant="ghost" className="advanced-guide-action" aria-expanded={step !== undefined}
+          onClick={() => step === undefined ? setStep(0) : closeGuide()}>
+          <HelpIcon size={16} />{t("راهنمای تنظیمات", "Settings guide")}
+        </Button>
+      </div>
     </div>
   </details>
 }
