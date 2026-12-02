@@ -80,7 +80,12 @@ nav button[aria-current] { color: var(--accent-ink); background: var(--active); 
 }
 .local span { width: 7px; height: 7px; flex: none; border-radius: 50%; background: rgb(var(--primary)); }
 main { min-width: 0; }
-.content { max-width: 1280px; margin-inline: auto; padding: clamp(24px, 4vw, 48px) clamp(20px, 4vw, 56px) 56px; }
+.content {
+  --content-gutter: clamp(20px, 4vw, 56px);
+  max-width: 1280px; margin-inline: auto;
+  padding-block: clamp(24px, 4vw, 48px) 56px; padding-inline: var(--content-gutter);
+}
+.content-narrow { max-width: calc(760px + 2 * var(--content-gutter)); }
 .page-header { margin-block-end: 28px; }
 .page-header h1 { margin-block-end: 4px; }
 .page-header p { font-size: .94rem; }
@@ -148,7 +153,6 @@ html[dir="rtl"] .pronunciation-action kbd { order: -1; }
 @keyframes startup-sweep { to { transform: translateX(138%); } }
 @keyframes startup-sweep-rtl { to { transform: translateX(-138%); } }
 @media (prefers-reduced-motion: reduce) { .startup-progress::before { animation: none; } }
-.setup, .page-stack { max-width: 760px; }
 .setup { display: grid; gap: 20px; }
 h1 { font-size: clamp(1.9rem, 3vw, 2.5rem); line-height: 1.22; font-weight: 760; margin: 0 0 7px; }
 h2 { display: flex; gap: 9px; align-items: center; font-weight: 700; font-size: 1.08rem; margin: 0; }
@@ -279,7 +283,7 @@ audio { display: block; width: 100%; }
 }
 @media (max-width: 620px) {
   .studio-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "editor" "controls" "output"; grid-template-rows: auto; gap: 14px; }
-  .content { padding: 22px 16px 32px; }
+  .content { --content-gutter: 16px; padding-block: 22px 32px; }
   .page-header { margin-block-end: 18px; }
   .panel { padding: 16px; }
   nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }

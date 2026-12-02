@@ -357,7 +357,7 @@ function App() {
       <div className="local"><span />{t("پردازش روی این دستگاه", "On-device processing")}</div>
     </aside>
     <main>
-      <div className="content">
+      <div className={page && page !== "studio" ? "content content-narrow" : "content"}>
         {page !== "dictionary" && <header className={page === "voices" || page === "history" ? "page-header page-header-actions" : "page-header"}>
           <div>
             {currentPage && <h1>{t(currentPage[1], currentPage[2])}</h1>}
@@ -458,7 +458,7 @@ function App() {
           {page === "voices" && <>
             {addingVoice && <ReferenceVoiceDialog t={t} language={pref.language} runtimeReady={status.runtime.state === "ready"}
               onClose={() => setAddingVoice(false)} onSave={saved => setVoices(current => [saved, ...current.filter(item => item.id !== saved.id)])} />}
-            <div className="stack page-stack">
+            <div className="stack">
               {voices.length === 0 && <div className="empty-state"><VoiceIcon size={24} /><p>{t("هنوز صدایی ذخیره نشده است.", "No voices saved yet.")}</p></div>}
               {voices.map(item => <Panel key={item.id} className="saved-voice-panel" title={item.name}>
                 {editing?.id === item.id ? <form className="stack" onSubmit={async event => { event.preventDefault(); if (await action(`voices/${item.id}`, "PUT", { name: editing.name, description: editing.description })) setEditing(undefined) }}>
@@ -478,8 +478,8 @@ function App() {
           </>}
           {page === "history" && <>
 
-            <div className="row search page-stack"><label>{t("جست‌وجو", "Search")}<input value={query} onChange={event => setQuery(event.target.value)} /></label><label>{t("ترتیب", "Sort")}<Select value={oldest ? "old" : "new"} onChange={event => setOldest(event.target.value === "old")}><option value="new">{t("جدیدترین", "Newest")}</option><option value="old">{t("قدیمی‌ترین", "Oldest")}</option></Select></label></div>
-            <div className="stack page-stack">
+            <div className="row search"><label>{t("جست‌وجو", "Search")}<input value={query} onChange={event => setQuery(event.target.value)} /></label><label>{t("ترتیب", "Sort")}<Select value={oldest ? "old" : "new"} onChange={event => setOldest(event.target.value === "old")}><option value="new">{t("جدیدترین", "Newest")}</option><option value="old">{t("قدیمی‌ترین", "Oldest")}</option></Select></label></div>
+            <div className="stack">
               {!filtered.length && <div className="empty-state"><HistoryIcon size={24} /><p>{query ? t("نتیجه‌ای پیدا نشد.", "No matching results.") : t("هنوز خروجی‌ای ذخیره نشده است.", "No generated audio yet.")}</p></div>}
               {filtered.map(item => <Panel key={item.id} title={item.voice || t("صدای پیش‌فرض", "Default voice")}>
                 <p>{new Date(item.created).toLocaleString(pref.language)} · {item.elapsed.toFixed(1)} s · V{item.model}</p>
@@ -493,7 +493,7 @@ function App() {
           </>}
           {page === "settings" && <>
 
-            <div className="stack page-stack settings-panels">
+            <div className="stack settings-panels">
               <Panel title={t("ظاهر و زبان", "Appearance and language")} icon={<GlobeIcon size={18} />}>
                 <label>{t("زبان", "Language")}<Select value={pref.language} onChange={event => action("preferences", "PUT", { ...pref, language: event.target.value })}><option value="fa">فارسی</option><option value="en">English</option></Select></label>
                 <label>{t("پوسته", "Theme")}<Select value={pref.theme} onChange={event => action("preferences", "PUT", { ...pref, theme: event.target.value })}><option value="system">{t("سیستم", "System")}</option><option value="light">{t("روشن", "Light")}</option><option value="dark">{t("تیره", "Dark")}</option></Select></label>
