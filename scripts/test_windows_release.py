@@ -18,7 +18,7 @@ VERSION = "0.1.1-beta.1"
 ARCHIVE = f"PersianVoiceStudio-v{VERSION}.zip"
 SHA256 = "9a64bc849ab4884a161ba4ee370d0fae2f0e9c1c02a0a1411588224b8fac8d7e"
 DOWNLOAD = (
-    "https://raw.githubusercontent.com/mahandevix/persian-voice-studio/"
+    "https://raw.githubusercontent.com/mahandevix/vajin/"
     "d17865934bec5ce6455444c043662a3cfaeff5bb/"
 )
 LOOPBACK = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -112,7 +112,7 @@ def exercise_studio(root, data):
             raise RuntimeError("The engine test did not verify CPU synthesis.")
         generated = completed(
             "Persian speech generation", "/api/generate", lambda: status()["generation"],
-            {"running"}, "done", 300, {"text": "سلام، این آزمایش استودیو صدای فارسی روی ویندوز است.",
+            {"running"}, "done", 300, {"text": "سلام، این آزمایش واجین روی ویندوز است.",
                                       "options": {"seed": 42}},
         )
         key = generated["item"]["id"]

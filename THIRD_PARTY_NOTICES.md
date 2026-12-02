@@ -1,4 +1,4 @@
-# Third-party notices
+# Vajin third-party notices
 
 - [Chatterbox Persian Expressive and the official Persian engine](https://huggingface.co/ramin-mahmoodi/Chatterbox-Persian-Expressive) by ramin-mahmoodi, MIT per its model card and pinned license.
 - [Chatterbox](https://github.com/resemble-ai/chatterbox) and its base components by Resemble AI, MIT per the upstream repository.

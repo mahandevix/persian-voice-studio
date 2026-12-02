@@ -6,5 +6,5 @@ for candidate in python3.11 python3.12 python3; do
     exec "$candidate" scripts/launcher.py setup "$@"
   fi
 done
-echo "Install Python 3.11 from https://www.python.org/downloads/ and reopen setup.command."
+echo "Vajin requires Python 3.11. Install it from https://www.python.org/downloads/ and reopen setup.command."
 exit 1

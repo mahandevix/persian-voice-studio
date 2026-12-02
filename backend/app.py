@@ -71,7 +71,7 @@ def create_app(request_shutdown=None):
         model.cancel.set()
         generator.stop()
 
-    app = FastAPI(title="Persian Voice Studio", version="0.1.1-beta.1", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(title="Vajin – Persian AI Voice Studio", version="0.1.1-beta.1", lifespan=lifespan, docs_url=None, redoc_url=None)
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
@@ -122,8 +122,8 @@ def create_app(request_shutdown=None):
 
     @app.get("/docs", include_in_schema=False)
     def docs():
-        return HTMLResponse('<!doctype html><meta charset="utf-8"><title>Local API</title>'
-                            '<h1>Persian Voice Studio API</h1><p><a href="/openapi.json">OpenAPI schema</a></p>')
+        return HTMLResponse('<!doctype html><meta charset="utf-8"><title>Vajin API</title>'
+                            '<h1>Vajin API</h1><p><a href="/openapi.json">OpenAPI schema</a></p>')
 
     @app.get("/api/health")
     def health():
@@ -285,7 +285,7 @@ def create_app(request_shutdown=None):
         if not path.is_file():
             raise HTTPException(404, "The generated audio file is missing.")
         if format == "wav":
-            return FileResponse(path, media_type="audio/wav", filename=f"persian-voice-{key.hex[:8]}.wav" if download else None)
+            return FileResponse(path, media_type="audio/wav", filename=f"vajin-{key.hex[:8]}.wav" if download else None)
         if format != "mp3":
             raise HTTPException(422, "Use WAV or MP3.")
         import soundfile as sf
@@ -296,7 +296,7 @@ def create_app(request_shutdown=None):
         except (RuntimeError, ValueError) as error:
             target.unlink(missing_ok=True)
             raise HTTPException(503, "This installation of libsndfile does not support MP3 export.") from error
-        return FileResponse(target, media_type="audio/mpeg", filename=f"persian-voice-{key.hex[:8]}.mp3",
+        return FileResponse(target, media_type="audio/mpeg", filename=f"vajin-{key.hex[:8]}.mp3",
                             background=BackgroundTask(target.unlink, missing_ok=True))
 
     def remove(kind, key, folder):

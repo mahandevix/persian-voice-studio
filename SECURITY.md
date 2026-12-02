@@ -1,6 +1,6 @@
 # Security
 
-Persian Voice Studio is a single-user local application. Run it under your regular account. Its server listens on IPv4 loopback, checks Host and Origin, and requires a per-process token for write requests. Do not bind it to a public address, forward its port, or use it as a multi-user service. Other programs running as your user can access your local files and server.
+Vajin is a single-user local application. Run it under your regular account. Its server listens on IPv4 loopback, checks Host and Origin, and requires a per-process token for write requests. Do not bind it to a public address, forward its port, or use it as a multi-user service. Other programs running as your user can access your local files and server.
 
 The downloader pins its upstream revisions and checks SHA-256 for all six required artifacts, including the upstream executable engine script. An existing model is checked again on startup. A manually selected directory is used only to import recognized, hash-verified model assets.
 
