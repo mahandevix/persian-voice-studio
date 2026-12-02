@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
-import { AddIcon, CheckIcon, DownIcon, EditorIcon, FlagIcon, HistoryIcon, PlayIcon, RepeatIcon, SettingsIcon, VoiceIcon, WaveIcon } from "./solar-icons"
-import { api, ApiError, type Entry, type Options, type Page, type Prefs, type Status, type Voice } from "./api"
+import { AddIcon, CheckIcon, DownIcon, EditorIcon, FlagIcon, HistoryIcon, PlayIcon, RepeatIcon, SettingsIcon, VoiceIcon, MusicIcon } from "./solar-icons"
+import { api, ApiError, exportNarration, type Entry, type Options, type Page, type Prefs, type Status, type Voice } from "./api"
+import { NarrationOutput, updateNarration, type Paragraph } from "./narration"
 import { Button, Select } from "./ui"
 import "./style.css"
 
@@ -21,6 +22,7 @@ type Action = (path: string, method?: string, data?: object) => Promise<boolean>
 const audioUrl = (entry: Entry) => `/api/history/${entry.id}/audio`
 const size = (n: number) => n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${(n / 1e6).toFixed(1)} MB`
 const fallback: Prefs = { language: "fa", theme: "system", device: "auto" }
+const editorCharacterLimit = 2000
 
 function Panel({ title, icon, children, className = "" }: { title: string; icon?: ReactNode; children: ReactNode; className?: string }) {
   return <section className={`panel ${className}`}><h2>{icon && <span className="panel-icon">{icon}</span>}{title}</h2>{children}</section>
@@ -37,7 +39,7 @@ function StartupDialog({ t, connectionLost }: { t: Translate; connectionLost: bo
 
   return <dialog ref={dialog} className="startup-dialog" aria-labelledby="startup-title"
     aria-describedby="startup-description" onCancel={event => event.preventDefault()}>
-    <div className="startup-mark" aria-hidden="true"><WaveIcon size={26} /></div>
+    <img className="startup-mark" src="/vajin-icon-180.png" width={52} height={52} alt="" />
     <h2 id="startup-title">{t("در حال بررسی آمادگی استودیو", "Checking studio readiness")}</h2>
     <p id="startup-description" role="status">{connectionLost
       ? t("سرور محلی هنوز در دسترس نیست. دوباره در حال اتصال هستیم.", "The local server is unavailable. Reconnecting…")
@@ -126,43 +128,14 @@ function Setup({ status, t, action, openStudio }: { status: Status; t: Translate
   </div>
 }
 
-function Waveform({ entry }: { entry: Entry }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const abort = new AbortController()
-    const context = new AudioContext()
-    void fetch(audioUrl(entry), { signal: abort.signal }).then(response => response.arrayBuffer())
-      .then(buffer => context.decodeAudioData(buffer)).then(buffer => {
-        const node = canvas.current
-        const drawing = node?.getContext("2d")
-        if (!node || !drawing || abort.signal.aborted) return
-        const samples = buffer.getChannelData(0)
-        drawing.clearRect(0, 0, node.width, node.height)
-        drawing.fillStyle = getComputedStyle(node).color
-        const bars = 110
-        for (let bar = 0; bar < bars; bar++) {
-          const start = Math.floor(bar * samples.length / bars)
-          const end = Math.floor((bar + 1) * samples.length / bars)
-          let peak = 0
-          for (let index = start; index < end; index += 8) peak = Math.max(peak, Math.abs(samples[index]))
-          const height = Math.max(2, peak * node.height)
-          drawing.fillRect(bar * node.width / bars, (node.height - height) / 2, 3, height)
-        }
-      }).catch(() => {})
-    return () => { abort.abort(); void context.close() }
-  }, [entry])
-  return <canvas aria-hidden ref={canvas} width="660" height="55" />
-}
-
 function AudioOutput({ entry, t }: { entry: Entry; t: Translate }) {
   return <div className="audio-output">
-    <Waveform entry={entry} />
     <audio controls preload="metadata" src={audioUrl(entry)} aria-label={t("پخش صدای تولیدشده", "Play generated speech")} />
     <div className="spread">
       <span dir="ltr">{entry.duration.toFixed(1)} s · {entry.device.toUpperCase()}</span>
       <div className="row">
-        <a className="download" href={audioUrl(entry) + "?download=true"} download aria-label={t("دانلود WAV", "Download WAV")}><DownIcon size={15} />WAV</a>
-        <a className="download" href={audioUrl(entry) + "?format=mp3"} download aria-label={t("دانلود MP3", "Download MP3")}><DownIcon size={15} />MP3</a>
+        <a className="download" href={audioUrl(entry) + "?download=true"} download>{t("دانلود WAV", "Download WAV")}</a>
+        <a className="download" href={audioUrl(entry) + "?format=mp3"} download>{t("دانلود MP3", "Download MP3")}</a>
       </div>
     </div>
   </div>
@@ -173,7 +146,14 @@ function App() {
   const [page, setPage] = useState<Page>()
   const [voices, setVoices] = useState<Voice[]>([])
   const [history, setHistory] = useState<Entry[]>([])
-  const [text, setText] = useState("")
+  const [{ text, paragraphs }, setSpeech] = useState({ text: "", paragraphs: [] as Paragraph[], nextKey: 0 })
+  const [paragraphMode, setParagraphMode] = useState(false)
+  const [narrationAudio, setNarrationAudio] = useState(() => new Map<string, string>())
+  const [activeParagraph, setActiveParagraph] = useState<string>()
+  const [exportingNarration, setExportingNarration] = useState(false)
+  const [narrationDownload, setNarrationDownload] = useState<{ key: string; url: string }>()
+  const [narrationExportError, setNarrationExportError] = useState("")
+  const narrationDownloadLink = useRef<HTMLAnchorElement>(null)
   const [voice, setVoice] = useState("")
   const [options, setOptions] = useState(defaults)
   const [preset, setPreset] = useState("Default")
@@ -189,6 +169,9 @@ function App() {
   const [savingVoice, setSavingVoice] = useState(false)
   const pref = status?.preferences ?? fallback
   const t: Translate = (fa, en) => pref.language === "fa" ? fa : en
+  const editorOverLimit = text.length > editorCharacterLimit
+  const characterLimitLabel = editorCharacterLimit.toLocaleString(pref.language)
+  const setText = (next: string) => setSpeech(current => updateNarration(current, next))
   const refresh = async () => {
     const next = await api<Status>("status")
     setStatus(next)
@@ -239,6 +222,9 @@ function App() {
     document.querySelector('meta[property="og:description"]')?.setAttribute("content", slogan)
   }, [pref.language, pref.theme])
   useEffect(() => () => { if (referencePreview) URL.revokeObjectURL(referencePreview) }, [referencePreview])
+  useEffect(() => {
+    if (narrationDownload) return () => URL.revokeObjectURL(narrationDownload.url)
+  }, [narrationDownload])
 
   const action: Action = async (path, method = "POST", data) => {
     setMessage("")
@@ -291,8 +277,50 @@ function App() {
   }
   const generate = (draft: string, selected: string, settings: Options) =>
     action("generate", "POST", { text: draft, voice_id: selected || null, options: settings })
+  const generateParagraph = async (paragraph: Paragraph) => {
+    setActiveParagraph(paragraph.key)
+    setMessage("")
+    try {
+      const { id } = await api<Status["generation"]>("generate", "POST", {
+        text: paragraph.text, voice_id: voice || null, options,
+      })
+      if (!id) throw new Error(t("شناسهٔ تولید صدا دریافت نشد.", "The generation ID is missing."))
+      let job = (await api<Status>("status")).generation
+      while (job.id === id && job.state === "running") {
+        await new Promise(resolve => setTimeout(resolve, 1200))
+        job = (await api<Status>("status")).generation
+      }
+      if (job.id === id && job.state === "cancelled") return
+      if (job.id === id && job.error) throw new Error(job.error)
+      const clip = job.id === id ? job.item : (await api<Entry[]>("history")).find(item => item.id === id)
+      if (!clip) throw new Error(t("صدای این پاراگراف ساخته نشد.", "This paragraph did not produce audio."))
+      setNarrationAudio(current => new Map(current).set(paragraph.key, clip.id))
+      setHistory(current => [clip, ...current.filter(item => item.id !== clip.id)])
+    } catch (error) {
+      showError(error)
+    } finally {
+      setActiveParagraph(undefined)
+    }
+  }
+  const downloadNarration = async (clips: string[]) => {
+    setExportingNarration(true)
+    setNarrationDownload(undefined)
+    setNarrationExportError("")
+    try {
+      const file = await exportNarration(clips)
+      if (!file.size || file.type !== "audio/wav") {
+        throw new Error(t("فایل صوتی قابل دانلود دریافت نشد.", "The server did not return a downloadable WAV."))
+      }
+      setNarrationDownload({ key: clips.join(","), url: URL.createObjectURL(file) })
+    } catch (error) {
+      setNarrationExportError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setExportingNarration(false)
+    }
+  }
   const reuse = (entry: Entry) => {
     setText(entry.text)
+    setParagraphMode(false)
     setVoice(entry.voice_id && voices.some(item => item.id === entry.voice_id) ? entry.voice_id : "")
     setPreset("")
     setOptions(entry.options)
@@ -301,6 +329,14 @@ function App() {
   const ready = status?.model.ready && status?.runtime.state === "ready"
   const running = status?.generation.state === "running"
   const entry = status?.generation.item
+  const audioById = useMemo(() => new Map(history.map(item => [item.id, item])), [history])
+  const clips = paragraphs.map(paragraph => audioById.get(narrationAudio.get(paragraph.key) ?? ""))
+  const clipIds = clips.flatMap(clip => clip ? [clip.id] : [])
+  const downloadUrl = clipIds.length === paragraphs.length && narrationDownload?.key === clipIds.join(",")
+    ? narrationDownload.url : undefined
+  useEffect(() => {
+    if (downloadUrl) narrationDownloadLink.current?.click()
+  }, [downloadUrl])
   const filtered = history.filter(item => `${item.text} ${item.voice ?? ""}`.toLowerCase().includes(query.toLowerCase()))
   if (oldest) filtered.reverse()
   const currentPage = pages.find(item => item[0] === page)
@@ -314,7 +350,7 @@ function App() {
   return <div className="shell">
     {!page && <StartupDialog t={t} connectionLost={connectionLost} />}
     <aside className="rail">
-      <div className="brand"><div className="brand-mark"><WaveIcon size={22} /></div><div><strong>{t("واجین", "Vajin")}</strong><small>{t("به واژه‌ها صدا بده.", "Give words a voice.")}</small></div></div>
+      <div className="brand"><img className="brand-mark" src="/vajin-icon-180.png" width={42} height={42} alt="" /><div><strong>{t("واجین", "Vajin")}</strong><small>{t("به واژه‌ها صدا بده.", "Give words a voice.")}</small></div></div>
       <nav aria-label={t("بخش‌های برنامه", "Application sections")}>{pages.map(([id, fa, en, Icon]) =>
         <button key={id} disabled={!page} aria-current={page === id ? "page" : undefined} onClick={() => setPage(id)}><Icon size={18} weight="line-duotone" />{t(fa, en)}</button>)}</nav>
       <div className="local"><span />{t("پردازش روی این دستگاه", "On-device processing")}</div>
@@ -322,13 +358,8 @@ function App() {
     <main>
       <div className="content">
         <header className="page-header">
-          <div>
-            {currentPage && <h1>{t(currentPage[1], currentPage[2])}</h1>}
-            {page && description[page] && <p>{description[page]}</p>}
-          </div>
-          <Button variant="outline" className="language" onClick={() => action("preferences", "PUT", { ...pref, language: pref.language === "fa" ? "en" : "fa" })}>
-            <span lang={pref.language === "fa" ? "en" : "fa"}>{t("English", "فارسی")}</span>
-          </Button>
+          {currentPage && <h1>{t(currentPage[1], currentPage[2])}</h1>}
+          {page && description[page] && <p>{description[page]}</p>}
         </header>
         {message && <div role="alert" className="error note" dir="auto">{message}</div>}
         {page && connectionLost && <p role="status" className="note">{t("اتصال به سرور محلی قطع شده. دوباره در حال اتصال هستیم.", "Connection to the local server was lost. Reconnecting…")}</p>}
@@ -340,8 +371,14 @@ function App() {
             {!ready && <p className="note">{t("برای تولید صدا، راه‌اندازی را کامل کنید.", "Complete setup to generate speech.")} <Button variant="outline" onClick={() => setPage("setup")}>{t("راه‌اندازی", "Setup")}</Button></p>}
             <div className="studio-grid">
               <Panel className="editor-panel" title={t("متن گفتار", "Speech text")} icon={<EditorIcon size={18} />}>
-                  <textarea className="editor" dir="auto" aria-label={t("متن گفتار", "Speech text")} maxLength={100000} value={text} onChange={event => setText(event.target.value)} placeholder={t("متن فارسی را اینجا بنویسید…", "Write your Persian text here…")} />
-                  <div className="spread"><span>{text.length.toLocaleString(pref.language)} {t("نویسه", "characters")} · {text.trim().split(/\s+/).filter(Boolean).length.toLocaleString(pref.language)} {t("واژه", "words")}</span><Button variant="ghost" disabled={!text} onClick={() => setText("")}>{t("پاک کردن", "Clear")}</Button></div>
+                  <div className="editor-modes" role="group" aria-label={t("حالت ویرایش متن", "Text editor mode")}>
+                    <Button variant="ghost" aria-pressed={!paragraphMode} onClick={() => setParagraphMode(false)}>{t("متن یکپارچه", "Single text")}</Button>
+                    <Button variant="ghost" aria-pressed={paragraphMode} onClick={() => setParagraphMode(true)}>{t("نریشن پاراگرافی", "Paragraph narration")}</Button>
+                  </div>
+                  {paragraphMode && <p id="narration-hint">{t("بین پاراگراف‌ها یک سطر خالی بگذارید. صدای هر پاراگراف را در بخش‌های نریشن بسازید.", "Leave a blank line between paragraphs. Generate each paragraph in the narration sections.")}</p>}
+                  <textarea className="editor" dir="auto" aria-label={t("متن گفتار", "Speech text")} aria-describedby={paragraphMode ? "narration-hint editor-count" : "editor-count"} aria-invalid={editorOverLimit || undefined} maxLength={editorCharacterLimit} value={text} onChange={event => setText(event.target.value)} placeholder={t("متن فارسی را اینجا بنویسید…", "Write your Persian text here…")} />
+                  <div className="spread"><span id="editor-count">{text.length.toLocaleString(pref.language)} / {characterLimitLabel} {t("نویسه", "characters")} · {text.trim().split(/\s+/).filter(Boolean).length.toLocaleString(pref.language)} {t("واژه", "words")}</span><Button variant="ghost" disabled={!text} onClick={() => setText("")}>{t("پاک کردن", "Clear")}</Button></div>
+                  {editorOverLimit && <p className="error">{t(`برای تولید صدا، متن را به ${characterLimitLabel} نویسه یا کمتر برسانید.`, `Shorten the text to ${characterLimitLabel} characters or fewer to generate speech.`)}</p>}
                 </Panel>
               <Panel className="controls-panel" title={t("تنظیمات صدا", "Voice controls")} icon={<SettingsIcon size={18} />}>
                 <div className="voice-field">
@@ -369,26 +406,30 @@ function App() {
                   <Button variant="outline" onClick={() => { setOptions(defaults); setPreset("Default") }}>{t("بازنشانی", "Reset")}</Button>
                 </details>
                 {running ? <Button className="w-full generate-action" variant="outline" onClick={() => action("generate/cancel")}>{t("لغو تولید", "Cancel generation")}</Button> :
-                  <Button className="w-full generate-action" disabled={!ready || !text.trim()} onClick={() => generate(text, voice, options)}><PlayIcon size={16} />{t("تولید صدا", "Generate speech")}</Button>}
+                  !paragraphMode && <Button className="w-full generate-action" disabled={!ready || !text.trim() || editorOverLimit || Boolean(activeParagraph)} onClick={() => generate(text, voice, options)}><PlayIcon size={16} />{t("تولید صدا", "Generate speech")}</Button>}
               </Panel>
-              <Panel className="output-panel" title={t("خروجی صدا", "Audio output")} icon={<WaveIcon size={18} />}>
-                  {running ? <div role="status"><p>{t("در حال تولید صدا…", "Generating speech…")} · {status.generation.device?.toUpperCase()} · {Math.max(0, Math.floor(elapsedClock / 1000 - (status.generation.started ?? elapsedClock / 1000)))} s</p><progress aria-label={t("وضعیت تولید صدا", "Speech generation status")} /></div> : entry ?
+              <Panel className="output-panel" title={paragraphMode ? t("بخش‌های نریشن", "Narration sections") : t("خروجی صدا", "Audio output")} icon={<MusicIcon size={18} />}>
+                  {paragraphMode ? <NarrationOutput paragraphs={paragraphs} clips={clips} active={activeParagraph} t={t}
+                    busy={running || Boolean(activeParagraph)} canGenerate={Boolean(ready) && !editorOverLimit} exporting={exportingNarration} language={pref.language}
+                    downloadUrl={downloadUrl} downloadLink={narrationDownloadLink} exportError={narrationExportError}
+                    onGenerate={generateParagraph} onExport={() => downloadNarration(clipIds)} /> :
+                    running ? <div role="status"><p>{t("در حال تولید صدا…", "Generating speech…")} · {status.generation.device?.toUpperCase()} · {Math.max(0, Math.floor(elapsedClock / 1000 - (status.generation.started ?? elapsedClock / 1000)))} s</p><progress aria-label={t("وضعیت تولید صدا", "Speech generation status")} /></div> : entry ?
                     <><AudioOutput entry={entry} t={t} /><div className="row"><Button variant="outline" onClick={() => generate(entry.text, entry.voice_id ?? "", entry.options)}><RepeatIcon size={16} />{t("تولید دوباره", "Regenerate")}</Button><Button variant="ghost" onClick={() => { if (confirm(t("این خروجی حذف شود؟", "Delete this audio?"))) void action(`history/${entry.id}`, "DELETE") }}>{t("حذف", "Delete")}</Button></div></> :
-                    <div className="empty-state"><WaveIcon size={24} /><p>{t("خروجی پس از تولید در اینجا نمایش داده می‌شود.", "Generated audio appears here.")}</p></div>}
-                  {status.generation.error && <p className="error" dir="auto">{status.generation.error}</p>}
+                    <div className="empty-state"><MusicIcon size={24} /><p>{t("خروجی پس از تولید در اینجا نمایش داده می‌شود.", "Generated audio appears here.")}</p></div>}
+                  {!paragraphMode && status.generation.error && <p className="error" dir="auto">{status.generation.error}</p>}
                 </Panel>
             </div>
           </>}
           {page === "voices" && <>
 
             <div className="stack page-stack">
-              <Panel title={t("افزودن صدای مرجع", "Add a reference voice")} icon={<AddIcon size={18} />}>
+              <Panel className="reference-voice-panel" title={t("افزودن صدای مرجع", "Add a reference voice")} icon={<AddIcon size={18} />}>
                 <p>{t("از فایل‌هایی استفاده کن که اجازهٔ استفاده از صدای ضبط‌شده را داری.", "Use recordings you have permission to use.")}</p>
                 <form className="stack" onSubmit={saveVoice}>
                   <label>{t("نام صدا", "Voice name")}<input name="name" required maxLength={80}/></label>
                   <label>{t("توضیحات", "Description")}<input name="description" maxLength={400}/></label>
                   <label>{t("نمونهٔ صوتی", "Reference recording")}<input name="audio" type="file" accept=".wav,.mp3,.flac,.ogg" required onChange={event => { const file = event.target.files?.[0]; setReferencePreview(file ? URL.createObjectURL(file) : "") }} /></label>
-                  {referencePreview && <audio controls src={referencePreview} />}
+                  {referencePreview && <audio className="voice-preview" controls src={referencePreview} />}
                   <p>{t("WAV، MP3، FLAC یا OGG، از ۵ تا ۳۰ ثانیه و حداکثر ۲۵ مگابایت.", "WAV, MP3, FLAC, or OGG, 5–30 seconds and up to 25 MB.")}</p>
                   <label className="check"><input name="consent" type="checkbox" required value="true" />{t("برای استفاده از این صدا اجازه دارم.", "I have permission to use this voice.")}</label>
                   {voiceError && <p className="error" role="alert" dir="auto">{voiceError}</p>}
@@ -398,13 +439,14 @@ function App() {
                 </form>
               </Panel>
               {voices.length === 0 && <div className="empty-state"><VoiceIcon size={24} /><p>{t("هنوز صدایی ذخیره نشده است.", "No voices saved yet.")}</p></div>}
-              {voices.map(item => <Panel key={item.id} title={item.name}>
+              {voices.map(item => <Panel key={item.id} className="saved-voice-panel" title={item.name}>
                 {editing?.id === item.id ? <form className="stack" onSubmit={async event => { event.preventDefault(); if (await action(`voices/${item.id}`, "PUT", { name: editing.name, description: editing.description })) setEditing(undefined) }}>
                   <label>{t("نام صدا", "Voice name")}<input value={editing.name} onChange={event => setEditing({ ...editing, name: event.target.value })} required maxLength={80} /></label>
                   <label>{t("توضیحات", "Description")}<input value={editing.description} onChange={event => setEditing({ ...editing, description: event.target.value })} maxLength={400} /></label>
                   <div className="row"><Button type="submit">{t("ذخیره", "Save")}</Button><Button variant="ghost" onClick={() => setEditing(undefined)}>{t("لغو", "Cancel")}</Button></div>
                 </form> : item.description && <p>{item.description}</p>}
-                <audio controls preload="none" src={`/api/voices/${item.id}/audio`} />
+                <audio className="voice-preview" controls preload="none" src={`/api/voices/${item.id}/audio`}
+                  aria-label={t(`پخش صدای ${item.name}`, `Play ${item.name}`)} />
                 <div className="row">
                   <Button variant="outline" onClick={() => { setVoice(item.id); setPage("studio") }}>{t("استفاده در استودیو", "Use in Studio")}</Button>
                   <Button variant="ghost" onClick={() => setEditing(item)}>{t("ویرایش", "Edit")}</Button>

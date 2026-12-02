@@ -3,7 +3,8 @@ import os
 import platform
 import secrets
 import sys
-from contextlib import asynccontextmanager
+import wave
+from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -43,6 +44,10 @@ class Generate(BaseModel):
     text: str = Field(min_length=1, max_length=100_000)
     voice_id: UUID | None = None
     options: Options = Field(default_factory=Options)
+
+
+class NarrationExport(BaseModel):
+    clips: list[UUID] = Field(min_length=1, max_length=256)
 
 
 class Preferences(BaseModel):
@@ -277,6 +282,39 @@ def create_app(request_shutdown=None):
     @app.get("/api/history")
     def history():
         return pending.list("history")
+
+    @app.post("/api/narration/export")
+    def export_narration(body: NarrationExport):
+        for key in body.clips:
+            get_item("history", key)
+        target = pending.path / "tmp" / f"{uuid4().hex}.wav"
+        try:
+            with ExitStack() as stack:
+                output = None
+                audio_format = None
+                for key in body.clips:
+                    path = pending.path / "output" / f"{key.hex}.wav"
+                    with wave.open(str(path), "rb") as clip:
+                        clip_format = (clip.getnchannels(), clip.getsampwidth(), clip.getframerate())
+                        if output is None:
+                            audio_format = clip_format
+                            output = stack.enter_context(wave.open(str(target), "wb"))
+                            output.setnchannels(clip_format[0])
+                            output.setsampwidth(clip_format[1])
+                            output.setframerate(clip_format[2])
+                        elif clip_format != audio_format:
+                            raise HTTPException(422, "The selected WAV files have different audio formats.")
+                        while frames := clip.readframes(65536):
+                            output.writeframesraw(frames)
+        except Exception as error:
+            target.unlink(missing_ok=True)
+            if isinstance(error, FileNotFoundError):
+                raise HTTPException(404, "A paragraph audio file is missing.") from error
+            if isinstance(error, (wave.Error, EOFError)):
+                raise HTTPException(422, "A paragraph audio file is not a readable WAV.") from error
+            raise
+        return FileResponse(target, media_type="audio/wav", filename="vajin-narration.wav",
+                            background=BackgroundTask(target.unlink, missing_ok=True))
 
     @app.get("/api/history/{key}/audio")
     def audio_output(key: UUID, format: str = "wav", download: bool = False):

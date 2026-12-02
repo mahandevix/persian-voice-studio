@@ -1,9 +1,12 @@
+import io
 import os
 import tempfile
 import unittest
+import wave
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
 from backend.models import ARTIFACTS, Provisioner
 from backend.storage import Storage
@@ -77,6 +80,33 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/generate", headers=self.headers, json={"text": "سلام"}).status_code, 409)
         self.assertEqual(self.client.post("/api/generate", headers=self.headers, json={"text": " "}).status_code, 422)
         self.assertEqual(self.client.get("/api/history").json(), [])
+
+    def test_narration_export_uses_selected_versions_in_order(self):
+        store = Storage(Path(self.temp.name))
+        clips = []
+        for value in (1, 2, 3, 4):
+            key = uuid4().hex
+            store.put("history", {"id": key, "text": "آزمایش", "created": "2026-01-01"})
+            with wave.open(str(store.path / "output" / f"{key}.wav"), "wb") as clip:
+                clip.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                clip.writeframes(bytes([value, 0]) * 2)
+            clips.append(key)
+
+        payload = {"clips": [clips[0], clips[3], clips[2]]}
+        self.assertEqual(self.client.post("/api/narration/export", json=payload).status_code, 403)
+        response = self.client.post("/api/narration/export", headers=self.headers, json=payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "audio/wav")
+        with wave.open(io.BytesIO(response.content), "rb") as audio:
+            self.assertEqual(audio.getframerate(), 24000)
+            self.assertEqual(audio.readframes(6), b"\x01\x00" * 2 + b"\x04\x00" * 2 + b"\x03\x00" * 2)
+        self.assertEqual(list((store.path / "tmp").iterdir()), [])
+        self.assertEqual(len(store.list("history")), 4)
+
+        (store.path / "output" / f"{clips[0]}.wav").unlink()
+        missing = self.client.post("/api/narration/export", headers=self.headers, json=payload)
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(list((store.path / "tmp").iterdir()), [])
 
     def test_startup_waits_for_both_checks(self):
         from fastapi.testclient import TestClient

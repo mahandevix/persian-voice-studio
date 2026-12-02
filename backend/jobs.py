@@ -51,9 +51,9 @@ class Generator:
                     return
                 if "error" in result:
                     self._unload()
-                    self.job = {"state": "error", "error": result["error"]}
+                    self.job = {"state": "error", "id": key, "error": result["error"]}
                 elif check:
-                    self.job = {"state": "done", "checked": True, "device": device}
+                    self.job = {"state": "done", "id": key, "checked": True, "device": device}
                 else:
                     output = self.storage.path / "output" / f"{key}.wav"
                     temporary.replace(output)
@@ -67,14 +67,14 @@ class Generator:
                     except Exception:
                         output.unlink(missing_ok=True)
                         raise
-                    self.job = {"state": "done", "item": item}
+                    self.job = {"state": "done", "id": key, "item": item}
                 self.active = None
         except Exception as error:
             with self.lock:
                 if self.active == key:
                     self.active = None
                     self._unload()
-                    self.job = {"state": "error", "error": str(error) or "The inference worker exited."}
+                    self.job = {"state": "error", "id": key, "error": str(error) or "The inference worker exited."}
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -98,7 +98,7 @@ class Generator:
     def stop(self):
         with self.lock:
             if self.active:
-                self.job = {"state": "cancelled"}
+                self.job = {"state": "cancelled", "id": self.active}
             self.active = None
             self._unload()
             return self.job

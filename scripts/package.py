@@ -8,8 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE_FILES = {
     "backend": ("*.py", "requirements*.txt"),
     "frontend": ("index.html", "package.json", "package-lock.json", "tsconfig.json", "*.config.*"),
+    "frontend/public": ("vajin-icon-*.png",),
     "frontend/src": ("*.tsx", "*.ts", "*.css", "fonts/*.ttf", "fonts/*.woff2", "fonts/*-OFL.txt"),
-    "frontend/dist": ("index.html", "assets/*.js", "assets/*.css", "assets/*.ttf", "assets/*.woff2"),
+    "frontend/dist": ("index.html", "vajin-icon-*.png", "assets/*.js", "assets/*.css", "assets/*.ttf", "assets/*.woff2"),
     "scripts": ("*.py",),
     "tests": ("test_*.py",),
     "docs": ("*.md",),
