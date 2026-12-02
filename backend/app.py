@@ -16,6 +16,7 @@ from starlette.background import BackgroundTask
 
 from .jobs import Generator
 from .models import Provisioner
+from .pronunciation import WORD, apply_pronunciations, word_key
 from .runtime import Runtime, installation_details
 from .storage import Storage, data_directory
 
@@ -26,6 +27,7 @@ TOKEN = secrets.token_urlsafe(32)
 VOICE_LIMIT = 25 * 1024 * 1024
 CSP = ("default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
        "form-action 'self'; media-src 'self' blob:; img-src 'self' data:")
+TEXT_LIMIT = 100_000
 
 
 class Install(BaseModel):
@@ -41,7 +43,7 @@ class Options(BaseModel):
 
 
 class Generate(BaseModel):
-    text: str = Field(min_length=1, max_length=100_000)
+    text: str = Field(min_length=1, max_length=TEXT_LIMIT)
     voice_id: UUID | None = None
     options: Options = Field(default_factory=Options)
 
@@ -59,6 +61,11 @@ class Preferences(BaseModel):
 class VoiceInfo(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     description: str = Field(default="", max_length=400)
+
+
+class Pronunciation(BaseModel):
+    word: str = Field(min_length=1, max_length=80)
+    pronunciation: str = Field(min_length=1, max_length=120)
 
 
 def create_app(request_shutdown=None):
@@ -205,11 +212,35 @@ def create_app(request_shutdown=None):
         if not text:
             raise HTTPException(422, "Enter text to synthesize.")
         voice = get_item("voices", body.voice_id) if body.voice_id else None
+        spoken_text = apply_pronunciations(text, pending.list("pronunciations"))
+        if len(spoken_text) > TEXT_LIMIT:
+            raise HTTPException(422, "The text exceeds the synthesis limit after applying pronunciations.")
         return start_generation({
-            "text": text, "options": body.options.model_dump(),
+            "text": text, "spoken_text": spoken_text, "options": body.options.model_dump(),
             "voice_id": voice["id"] if voice else None, "voice": voice["name"] if voice else None,
             "reference": str(pending.path / "voices" / f"{voice['id']}.wav") if voice else None,
         })
+
+    @app.get("/api/pronunciations")
+    def pronunciations():
+        return pending.list("pronunciations")
+
+    @app.post("/api/pronunciations")
+    def save_pronunciation(body: Pronunciation):
+        word = body.word.strip()
+        pronunciation = body.pronunciation.strip()
+        if not WORD.fullmatch(word) or not any(character.isalpha() for character in word):
+            raise HTTPException(422, "Enter a single word.")
+        if not pronunciation or len(pronunciation.splitlines()) != 1:
+            raise HTTPException(422, "Enter a pronunciation on one line.")
+        return pending.put("pronunciations", {
+            "id": word_key(word), "word": word, "pronunciation": pronunciation,
+        })
+
+    @app.delete("/api/pronunciations/{key}")
+    def delete_pronunciation(key: str):
+        pending.delete("pronunciations", key)
+        return {"ok": True}
 
     @app.post("/api/generate/cancel")
     @app.post("/api/model/unload")

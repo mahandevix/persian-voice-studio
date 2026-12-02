@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client"
 import { AddIcon, CheckIcon, DownIcon, EditorIcon, FlagIcon, HistoryIcon, PlayIcon, RepeatIcon, SettingsIcon, VoiceIcon, MusicIcon } from "./solar-icons"
 import { api, ApiError, exportNarration, type Entry, type Options, type Page, type Prefs, type Status, type Voice } from "./api"
 import { NarrationOutput, updateNarration, type Paragraph } from "./narration"
+import { PronunciationDictionary } from "./pronunciation"
 import { Button, Select } from "./ui"
 import "./style.css"
 
@@ -147,6 +148,7 @@ function App() {
   const [voices, setVoices] = useState<Voice[]>([])
   const [history, setHistory] = useState<Entry[]>([])
   const [{ text, paragraphs }, setSpeech] = useState({ text: "", paragraphs: [] as Paragraph[], nextKey: 0 })
+  const speechEditor = useRef<HTMLTextAreaElement>(null)
   const [paragraphMode, setParagraphMode] = useState(false)
   const [narrationAudio, setNarrationAudio] = useState(() => new Map<string, string>())
   const [activeParagraph, setActiveParagraph] = useState<string>()
@@ -376,7 +378,8 @@ function App() {
                     <Button variant="ghost" aria-pressed={paragraphMode} onClick={() => setParagraphMode(true)}>{t("نریشن پاراگرافی", "Paragraph narration")}</Button>
                   </div>
                   {paragraphMode && <p id="narration-hint">{t("بین پاراگراف‌ها یک سطر خالی بگذارید. صدای هر پاراگراف را در بخش‌های نریشن بسازید.", "Leave a blank line between paragraphs. Generate each paragraph in the narration sections.")}</p>}
-                  <textarea className="editor" dir="auto" aria-label={t("متن گفتار", "Speech text")} aria-describedby={paragraphMode ? "narration-hint editor-count" : "editor-count"} aria-invalid={editorOverLimit || undefined} maxLength={editorCharacterLimit} value={text} onChange={event => setText(event.target.value)} placeholder={t("متن فارسی را اینجا بنویسید…", "Write your Persian text here…")} />
+                  <textarea ref={speechEditor} className="editor" dir="auto" aria-label={t("متن گفتار", "Speech text")} aria-describedby={paragraphMode ? "narration-hint editor-count" : "editor-count"} aria-invalid={editorOverLimit || undefined} maxLength={editorCharacterLimit} value={text} onChange={event => setText(event.target.value)} placeholder={t("متن فارسی را اینجا بنویسید…", "Write your Persian text here…")} />
+                  <div className="row"><PronunciationDictionary editor={speechEditor} t={t} /></div>
                   <div className="spread"><span id="editor-count">{text.length.toLocaleString(pref.language)} / {characterLimitLabel} {t("نویسه", "characters")} · {text.trim().split(/\s+/).filter(Boolean).length.toLocaleString(pref.language)} {t("واژه", "words")}</span><Button variant="ghost" disabled={!text} onClick={() => setText("")}>{t("پاک کردن", "Clear")}</Button></div>
                   {editorOverLimit && <p className="error">{t(`برای تولید صدا، متن را به ${characterLimitLabel} نویسه یا کمتر برسانید.`, `Shorten the text to ${characterLimitLabel} characters or fewer to generate speech.`)}</p>}
                 </Panel>

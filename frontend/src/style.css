@@ -101,6 +101,16 @@ main { min-width: 0; }
 .startup-dialog::backdrop { background: rgb(20 20 20 / .38); backdrop-filter: blur(4px); }
 .startup-dialog h2 { font-size: 1.22rem; }
 .startup-dialog p { font-size: .92rem; }
+.pronunciation-dialog {
+  width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 32px);
+  margin: auto; padding: 20px; border-radius: 16px; overflow: auto;
+  color: hsl(var(--foreground)); background: var(--surface);
+}
+.pronunciation-dialog[open] { display: grid; gap: 12px; }
+.pronunciation-dialog::backdrop { background: rgb(20 20 20 / .38); }
+.pronunciation-rules { display: grid; gap: 6px; }
+.pronunciation-rules li { flex-wrap: wrap; padding: 8px; background: var(--background); border-radius: 8px; overflow-wrap: anywhere; }
+.pronunciation-rules li > span { min-width: 0; }
 .startup-mark {
   display: block;
   width: 52px;
