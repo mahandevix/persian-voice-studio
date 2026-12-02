@@ -52,7 +52,7 @@ def setup():
 def open_when_ready():
     for _ in range(80):
         if running():
-            print(f"Persian Voice Studio: {URL}", flush=True)
+            print(f"Vajin: {URL}", flush=True)
             webbrowser.open(URL)
             return
         time.sleep(.25)
@@ -62,7 +62,7 @@ def serve(open_browser=True):
     if running():
         if open_browser:
             webbrowser.open(URL)
-        print(f"Persian Voice Studio is already running at {URL}.")
+        print(f"Vajin is already running at {URL}.")
         return
     if not (ROOT / "frontend/dist/index.html").is_file():
         raise SystemExit("Frontend assets are missing. Run setup with the release ZIP.")
@@ -135,7 +135,7 @@ def main():
             subprocess.run(launch, check=True)
     elif args.command == "stop":
         if not running():
-            print("Persian Voice Studio is not running.")
+            print("Vajin is not running.")
             return
         try:
             request("stop", token=request("status")["token"])
@@ -143,7 +143,7 @@ def main():
             raise SystemExit(error.read().decode()) from error
         for _ in range(30):
             if not running():
-                print("Persian Voice Studio stopped.")
+                print("Vajin stopped.")
                 return
             time.sleep(.2)
         raise SystemExit("The studio did not stop in time.")

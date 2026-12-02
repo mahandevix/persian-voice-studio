@@ -1,4 +1,4 @@
-# Model integration
+# Vajin model integration
 
 FastAPI serves the production React interface and coordinates three independent operations. Runtime setup uses a fixed pip requirements file inside the virtual environment. Model provisioning verifies artifacts before registering them under the operating-system data folder. Synthesis runs in one persistent subprocess, serializes jobs, and can be interrupted by stopping the worker. SQLite holds profiles and history metadata. WAV is generated at the upstream engine's sample rate, and MP3 export uses libsndfile.
 

@@ -231,6 +231,12 @@ function App() {
     document.documentElement.lang = pref.language
     document.documentElement.dir = pref.language === "fa" ? "rtl" : "ltr"
     document.documentElement.dataset.theme = pref.theme
+    const title = pref.language === "fa" ? "واجین – استودیوی هوشمند گفتار فارسی" : "Vajin – Persian AI Voice Studio"
+    const slogan = pref.language === "fa" ? "به واژه‌ها صدا بده." : "Give words a voice."
+    document.title = title
+    document.querySelector('meta[name="description"]')?.setAttribute("content", slogan)
+    document.querySelector('meta[property="og:title"]')?.setAttribute("content", title)
+    document.querySelector('meta[property="og:description"]')?.setAttribute("content", slogan)
   }, [pref.language, pref.theme])
   useEffect(() => () => { if (referencePreview) URL.revokeObjectURL(referencePreview) }, [referencePreview])
 
@@ -308,7 +314,7 @@ function App() {
   return <div className="shell">
     {!page && <StartupDialog t={t} connectionLost={connectionLost} />}
     <aside className="rail">
-      <div className="brand"><div className="brand-mark"><WaveIcon size={22} /></div><div><strong>{t("استودیو صدای فارسی", "Persian Voice Studio")}</strong><small>{t("تبدیل متن به گفتار", "Text to speech")}</small></div></div>
+      <div className="brand"><div className="brand-mark"><WaveIcon size={22} /></div><div><strong>{t("واجین", "Vajin")}</strong><small>{t("به واژه‌ها صدا بده.", "Give words a voice.")}</small></div></div>
       <nav aria-label={t("بخش‌های برنامه", "Application sections")}>{pages.map(([id, fa, en, Icon]) =>
         <button key={id} disabled={!page} aria-current={page === id ? "page" : undefined} onClick={() => setPage(id)}><Icon size={18} weight="line-duotone" />{t(fa, en)}</button>)}</nav>
       <div className="local"><span />{t("پردازش روی این دستگاه", "On-device processing")}</div>
@@ -437,7 +443,7 @@ function App() {
               </Panel>
               <Panel title={t("داده‌ها و برنامه", "Data and application")}>
                 <p className="path" dir="ltr">{status.data}</p>
-                <p dir="ltr">Persian Voice Studio · {status.version}</p>
+                <p>{t("واجین – استودیوی هوشمند گفتار فارسی", "Vajin – Persian AI Voice Studio")} · <bdi>{status.version}</bdi></p>
                 <div className="row"><a href="https://huggingface.co/ramin-mahmoodi/Chatterbox-Persian-Expressive" target="_blank" rel="noreferrer">{t("منبع و مجوز مدل", "Model source and license")}</a><Button variant="outline" onClick={() => { if (confirm(t("سرور متوقف می‌شود. برای ادامه باید برنامه را دوباره اجرا کنید.", "Stopping the server requires relaunching the application to continue."))) void action("stop") }}>{t("توقف سرور", "Stop server")}</Button></div>
               </Panel>
             </div>

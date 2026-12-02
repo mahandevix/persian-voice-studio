@@ -107,7 +107,8 @@ class ApiTests(unittest.TestCase):
         if not Path("frontend/dist/index.html").exists():
             self.skipTest("Production assets are not present")
         response = self.client.get("/")
-        self.assertIn("Persian Voice Studio", response.text)
+        self.assertIn("<title>واجین – استودیوی هوشمند گفتار فارسی</title>", response.text)
+        self.assertIn('name="application-name" content="Vajin"', response.text)
         self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
         self.assertIn("media-src 'self' blob:", response.headers["Content-Security-Policy"])
-        self.assertEqual(self.client.get("/openapi.json").status_code, 200)
+        self.assertEqual(self.client.get("/openapi.json").json()["info"]["title"], "Vajin – Persian AI Voice Studio")

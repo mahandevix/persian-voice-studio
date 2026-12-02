@@ -30,7 +30,7 @@ def package(output):
         raise SystemExit("Build the production frontend first.")
     with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
         for path in sorted(set(files())):
-            name = "persian-voice-studio/" + path.relative_to(ROOT).as_posix()
+            name = "vajin/" + path.relative_to(ROOT).as_posix()
             member = ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
             member.create_system = 3
             member.external_attr = (0o100755 if path.suffix == ".command" else 0o100644) << 16

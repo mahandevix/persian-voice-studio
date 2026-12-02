@@ -8,6 +8,6 @@ for %%V in (3.11 3.12) do (
         exit /b
     )
 )
-echo Install Python 3.11 from https://www.python.org/downloads/ with the Python launcher.
+echo Vajin requires Python 3.11. Install it from https://www.python.org/downloads/ with the Python launcher.
 pause
 exit /b 1
