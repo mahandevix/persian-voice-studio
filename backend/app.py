@@ -381,12 +381,31 @@ def create_app(request_shutdown=None):
         generator.stop()
         return remove("voices", key, "voices")
 
-    @app.delete("/api/history/{key}")
-    def delete_history(key: UUID):
+    def remove_history(key: UUID):
         result = remove("history", key, "output")
         if generator.job.get("item", {}).get("id") == key.hex:
             generator.job = {"state": "idle"}
         return result
+
+    @app.delete("/api/history/{key}")
+    def delete_history(key: UUID):
+        with generator.lock:
+            return remove_history(key)
+
+    @app.delete("/api/history")
+    def delete_all_history():
+        with generator.lock:
+            if generator.active:
+                raise HTTPException(409, "Stop generation before clearing history.")
+            deleted = failed = 0
+            for item in pending.list("history"):
+                try:
+                    remove_history(UUID(item["id"]))
+                except OSError:
+                    failed += 1
+                else:
+                    deleted += 1
+            return {"deleted": deleted, "failed": failed}
 
     @app.put("/api/preferences")
     def set_preferences(body: Preferences):

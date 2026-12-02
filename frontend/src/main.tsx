@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { AdvancedSettings } from "./advanced-settings"
 import { AddIcon, BookIcon, CheckIcon, DownIcon, EditorIcon, FlagIcon, HistoryIcon, RepeatIcon, SettingsIcon, VoiceIcon, MusicIcon } from "./solar-icons"
-import { api, ApiError, exportNarration, type Entry, type Options, type Page, type Prefs, type Status, type Voice } from "./api"
+import { api, exportNarration, type Entry, type Options, type Page, type Prefs, type Status, type Voice } from "./api"
 import { NarrationOutput, updateNarration, type Paragraph } from "./narration"
 import { PronunciationDialog, PronunciationPage, selectedPronunciationWord } from "./pronunciation"
+import { ReferenceVoiceDialog } from "./reference-voice"
 import { Button, Select } from "./ui"
 import "./style.css"
 
@@ -170,9 +171,8 @@ function App() {
   const [stopped, setStopped] = useState(false)
   const [elapsedClock, setElapsedClock] = useState(() => Date.now())
   const [editing, setEditing] = useState<Voice>()
-  const [referencePreview, setReferencePreview] = useState("")
-  const [voiceError, setVoiceError] = useState("")
-  const [savingVoice, setSavingVoice] = useState(false)
+  const [addingVoice, setAddingVoice] = useState(false)
+  const [clearingHistory, setClearingHistory] = useState(false)
   const pref = status?.preferences ?? fallback
   const t: Translate = (fa, en) => pref.language === "fa" ? fa : en
   const editorOverLimit = text.length > editorCharacterLimit
@@ -231,7 +231,6 @@ function App() {
     document.querySelector('meta[property="og:title"]')?.setAttribute("content", title)
     document.querySelector('meta[property="og:description"]')?.setAttribute("content", slogan)
   }, [pref.language, pref.theme])
-  useEffect(() => () => { if (referencePreview) URL.revokeObjectURL(referencePreview) }, [referencePreview])
   useEffect(() => {
     if (narrationDownload) return () => URL.revokeObjectURL(narrationDownload.url)
   }, [narrationDownload])
@@ -248,43 +247,31 @@ function App() {
       return false
     }
   }
-  const saveVoice = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const form = event.currentTarget
-    setVoiceError("")
-    setSavingVoice(true)
+
+  async function clearHistory() {
+    if (clearingHistory || !confirm(t(
+      "همهٔ فایل‌های صوتی تولیدشده و تاریخچهٔ آن‌ها حذف شوند؟ این کار قابل بازگشت نیست.",
+      "Delete all generated audio files and their history? This cannot be undone.",
+    ))) return
+    setClearingHistory(true)
+    setMessage("")
     try {
-      const saved = await api<Voice>("voices", "POST", new FormData(form))
-      setVoices(current => [saved, ...current.filter(item => item.id !== saved.id)])
-      form.reset()
-      setReferencePreview("")
-    } catch (error) {
-      const detail = error instanceof ApiError ? error.detail as { code?: string; seconds?: number } | null : null
-      switch (detail?.code) {
-        case "voice_duration": {
-          const duration = detail.seconds?.toLocaleString(pref.language, { maximumFractionDigits: 2 })
-          setVoiceError(t(`مدت فایل ${duration} ثانیه است. یک نمونهٔ ۵ تا ۳۰ ثانیه‌ای وارد کن.`, `The recording is ${duration} seconds. Choose a 5–30 second clip.`))
-          break
-        }
-        case "voice_silent":
-          setVoiceError(t("فایل انتخاب‌شده صدای قابل‌تشخیص ندارد.", "No audible sound was found in the recording."))
-          break
-        case "voice_format":
-          setVoiceError(t("فایل باید نرخ نمونه‌برداری ۸ تا ۹۶ کیلوهرتز و حداکثر ۸ کانال داشته باشد.", "Use a recording at 8–96 kHz with up to 8 channels."))
-          break
-        case "voice_decode":
-          setVoiceError(t("فایل خوانده نشد. یک فایل صوتی سالم با فرمت WAV، MP3، FLAC یا OGG وارد کن.", "The file could not be read. Choose a valid WAV, MP3, FLAC, or OGG recording."))
-          break
-        case "voice_form":
-          setVoiceError(t("نام صدا را وارد کن و اجازهٔ استفاده از نمونه را تأیید کن.", "Enter a name and confirm permission to use the recording."))
-          break
-        default:
-          setVoiceError(error instanceof Error ? error.message : String(error))
+      const { failed } = await api<{ deleted: number; failed: number }>("history", "DELETE")
+      setNarrationDownload(undefined)
+      setQuery("")
+      await Promise.all([refresh(), refreshItems()])
+      if (failed) {
+        const count = failed.toLocaleString(pref.language)
+        setMessage(t(`${count} خروجی حذف نشد. پخش یا دانلود آن را متوقف کن و دوباره تلاش کن.`,
+          `${count} audio files could not be removed. Stop any playback or downloads and try again.`))
       }
+    } catch (error) {
+      showError(error)
     } finally {
-      setSavingVoice(false)
+      setClearingHistory(false)
     }
   }
+
   const generate = (draft: string, selected: string, settings: Options) =>
     action("generate", "POST", { text: draft, voice_id: selected || null, options: settings })
   const generateParagraph = async (paragraph: Paragraph) => {
@@ -371,9 +358,18 @@ function App() {
     </aside>
     <main>
       <div className="content">
-        {page !== "dictionary" && <header className="page-header">
-          {currentPage && <h1>{t(currentPage[1], currentPage[2])}</h1>}
-          {page && description[page] && <p>{description[page]}</p>}
+        {page !== "dictionary" && <header className={page === "voices" || page === "history" ? "page-header page-header-actions" : "page-header"}>
+          <div>
+            {currentPage && <h1>{t(currentPage[1], currentPage[2])}</h1>}
+            {page && description[page] && <p>{description[page]}</p>}
+          </div>
+          {!stopped && page === "voices" && <Button aria-haspopup="dialog" onClick={() => setAddingVoice(true)}>
+            <AddIcon size={18} />{t("افزودن صدای مرجع", "Add a reference voice")}
+          </Button>}
+          {!stopped && page === "history" && <Button variant="outline" className="clear-history"
+            disabled={!history.length || running || clearingHistory} onClick={() => void clearHistory()}>
+            {clearingHistory ? t("در حال حذف…", "Deleting…") : t("حذف همهٔ خروجی‌ها", "Delete all audio")}
+          </Button>}
         </header>}
         {message && <div role="alert" className="error note" dir="auto">{message}</div>}
         {page && connectionLost && <p role="status" className="note">{t("اتصال به سرور محلی قطع شده. دوباره در حال اتصال هستیم.", "Connection to the local server was lost. Reconnecting…")}</p>}
@@ -418,7 +414,10 @@ function App() {
                       {t("صدا", "Voice")}
                       <Select value={voice} onChange={event => {
                         const selected = event.target.value
-                        if (selected === "add-reference-voice") setPage("voices")
+                        if (selected === "add-reference-voice") {
+                          setAddingVoice(true)
+                          setPage("voices")
+                        }
                         else setVoice(selected)
                       }}>
                         <option value="">{t("صدای پیش‌فرض مدل", "Model default voice")}</option>
@@ -457,23 +456,9 @@ function App() {
             </div>
           </>}
           {page === "voices" && <>
-
+            {addingVoice && <ReferenceVoiceDialog t={t} language={pref.language} runtimeReady={status.runtime.state === "ready"}
+              onClose={() => setAddingVoice(false)} onSave={saved => setVoices(current => [saved, ...current.filter(item => item.id !== saved.id)])} />}
             <div className="stack page-stack">
-              <Panel className="reference-voice-panel" title={t("افزودن صدای مرجع", "Add a reference voice")} icon={<AddIcon size={18} />}>
-                <p>{t("از فایل‌هایی استفاده کن که اجازهٔ استفاده از صدای ضبط‌شده را داری.", "Use recordings you have permission to use.")}</p>
-                <form className="stack" onSubmit={saveVoice}>
-                  <label>{t("نام صدا", "Voice name")}<input name="name" required maxLength={80}/></label>
-                  <label>{t("توضیحات", "Description")}<input name="description" maxLength={400}/></label>
-                  <label>{t("نمونهٔ صوتی", "Reference recording")}<input name="audio" type="file" accept=".wav,.mp3,.flac,.ogg" required onChange={event => { const file = event.target.files?.[0]; setReferencePreview(file ? URL.createObjectURL(file) : "") }} /></label>
-                  {referencePreview && <audio className="voice-preview" controls src={referencePreview} />}
-                  <p>{t("WAV، MP3، FLAC یا OGG، از ۵ تا ۳۰ ثانیه و حداکثر ۲۵ مگابایت.", "WAV, MP3, FLAC, or OGG, 5–30 seconds and up to 25 MB.")}</p>
-                  <label className="check"><input name="consent" type="checkbox" required value="true" />{t("برای استفاده از این صدا اجازه دارم.", "I have permission to use this voice.")}</label>
-                  {voiceError && <p className="error" role="alert" dir="auto">{voiceError}</p>}
-                  <Button type="submit" disabled={savingVoice || status.runtime.state !== "ready"}>
-                    {savingVoice ? t("در حال ذخیره…", "Saving…") : t("ذخیرهٔ صدا", "Save voice")}
-                  </Button>
-                </form>
-              </Panel>
               {voices.length === 0 && <div className="empty-state"><VoiceIcon size={24} /><p>{t("هنوز صدایی ذخیره نشده است.", "No voices saved yet.")}</p></div>}
               {voices.map(item => <Panel key={item.id} className="saved-voice-panel" title={item.name}>
                 {editing?.id === item.id ? <form className="stack" onSubmit={async event => { event.preventDefault(); if (await action(`voices/${item.id}`, "PUT", { name: editing.name, description: editing.description })) setEditing(undefined) }}>

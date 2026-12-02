@@ -84,7 +84,8 @@ main { min-width: 0; }
 .page-header { margin-block-end: 28px; }
 .page-header h1 { margin-block-end: 4px; }
 .page-header p { font-size: .94rem; }
-.dictionary-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.page-header-actions { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.clear-history { color: var(--danger); }
 .pronunciation-action kbd, .pronunciation-hint kbd {
   background: hsl(var(--muted)); color: var(--subtle);
   border: 1px solid hsl(var(--border)); border-radius: 5px;
@@ -109,13 +110,13 @@ html[dir="rtl"] .pronunciation-action kbd { order: -1; }
 .startup-dialog::backdrop { background: rgb(20 20 20 / .38); backdrop-filter: blur(4px); }
 .startup-dialog h2 { font-size: 1.22rem; }
 .startup-dialog p { font-size: .92rem; }
-.pronunciation-dialog {
+.form-dialog {
   width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 32px);
   margin: auto; padding: 20px; border-radius: 16px; overflow: auto;
   color: hsl(var(--foreground)); background: var(--surface);
 }
-.pronunciation-dialog[open] { display: grid; gap: 12px; }
-.pronunciation-dialog::backdrop { background: rgb(20 20 20 / .38); }
+.form-dialog[open] { display: grid; gap: 12px; }
+.form-dialog::backdrop { background: rgb(20 20 20 / .38); }
 .pronunciation-rules { display: grid; gap: 6px; }
 .pronunciation-rules li { flex-wrap: wrap; padding: 8px; background: var(--background); border-radius: 8px; overflow-wrap: anywhere; }
 .pronunciation-rules li > span { min-width: 0; }
@@ -185,8 +186,8 @@ p { color: var(--subtle); line-height: 1.7; margin: 0; }
 .editor-modes { display: flex; flex-wrap: wrap; gap: 4px; justify-self: start; padding: 4px; background: var(--background); border-radius: 12px; }
 .editor-modes button { color: var(--subtle); }
 .editor-modes button[aria-pressed="true"] { background: #fff; color: #1c1c1c; }
-:is(.studio-grid .panel, .reference-voice-panel) > h2 > .panel-icon { background: hsl(var(--muted)); color: var(--subtle); }
-:is(.studio-grid .panel, .reference-voice-panel) > h2 > .panel-icon svg { color: inherit; }
+.studio-grid .panel > h2 > .panel-icon { background: hsl(var(--muted)); color: var(--subtle); }
+.studio-grid .panel > h2 > .panel-icon svg { color: inherit; }
 .output-panel { grid-area: output; }
 .narration-summary { justify-content: space-between; }
 .narration-export-status:empty { display: none; }

@@ -76,7 +76,7 @@ export function PronunciationDialog({ selection, entry, onClose, onSave, t }: {
     }
   }
 
-  return <dialog ref={dialog} className="pronunciation-dialog" aria-labelledby="pronunciation-title" onClose={onClose}>
+  return <dialog ref={dialog} className="form-dialog" aria-labelledby="pronunciation-title" onClose={onClose}>
     <div className="spread">
       <h2 id="pronunciation-title">{entry ? t("ویرایش تلفظ", "Edit pronunciation") : t("ثبت تلفظ", "Save pronunciation")}</h2>
       <Button variant="ghost" onClick={() => dialog.current?.close()}>{t("بستن", "Close")}</Button>
@@ -130,7 +130,7 @@ export function PronunciationPage({ t }: { t: Translate }) {
   }
 
   return <>
-    <header className="page-header dictionary-header">
+    <header className="page-header page-header-actions">
       <div>
         <h1>{t("واژه‌نامه", "Dictionary")}</h1>
         <p>{t("تلفظ واژه‌ها را با اعراب فارسی یا نوشتار آوایی لاتین ذخیره کنید.", "Save vowel-marked Persian or phonetic Latin spellings.")}</p>

@@ -81,6 +81,34 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/generate", headers=self.headers, json={"text": " "}).status_code, 422)
         self.assertEqual(self.client.get("/api/history").json(), [])
 
+    def test_clear_history_removes_only_generated_audio_and_can_be_retried(self):
+        store = Storage(Path(self.temp.name))
+        outputs = [store.path / "output" / f"{uuid4().hex}.wav" for _ in range(3)]
+        for output in outputs:
+            store.put("history", {"id": output.stem, "text": "آزمایش"})
+        for output in outputs[:2]:
+            output.write_bytes(b"audio")
+        # A path that cannot be unlinked simulates a file the OS will not remove.
+        outputs[1].unlink()
+        outputs[1].mkdir()
+        reference = store.path / "voices" / f"{uuid4().hex}.wav"
+        reference.write_bytes(b"reference")
+        store.put("voices", {"id": reference.stem, "name": "Sample"})
+
+        self.assertEqual(self.client.delete("/api/history").status_code, 403)
+        response = self.client.delete("/api/history", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"deleted": 2, "failed": 1})
+        self.assertFalse(outputs[0].exists())
+        self.assertEqual([entry["id"] for entry in store.list("history")], [outputs[1].stem])
+        self.assertTrue(reference.exists())
+        self.assertEqual(store.list("voices")[0]["id"], reference.stem)
+
+        outputs[1].rmdir()
+        response = self.client.delete("/api/history", headers=self.headers)
+        self.assertEqual(response.json(), {"deleted": 1, "failed": 0})
+        self.assertEqual(self.client.get("/api/history").json(), [])
+
     def test_pronunciations_persist_and_change_only_the_text_sent_to_the_engine(self):
         source = "«Narration»، narrationی، narration‌های بعدی، narrations، prenarration، نریشن، نَریشن، كسری و Audio."
         expected = "«نِرِیشِن»، نِرِیشِنی، نِرِیشِن‌های بعدی، narrations، prenarration، نِرِیشِن، نَریشن، کَسْرا و awdio."
