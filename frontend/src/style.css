@@ -85,12 +85,13 @@ main { min-width: 0; }
 .page-header h1 { margin-block-end: 4px; }
 .page-header p { font-size: .94rem; }
 .dictionary-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.pronunciation-action kbd {
+.pronunciation-action kbd, .pronunciation-hint kbd {
   background: hsl(var(--muted)); color: var(--subtle);
   border: 1px solid hsl(var(--border)); border-radius: 5px;
   padding: 2px 6px; font: .72rem/1.35 ui-monospace, monospace; white-space: nowrap;
 }
 html[dir="rtl"] .pronunciation-action kbd { order: -1; }
+.pronunciation-hint { font-size: .82rem; }
 .startup-dialog {
   inset: 0;
   margin: auto;

@@ -175,6 +175,7 @@ function App() {
   const pref = status?.preferences ?? fallback
   const t: Translate = (fa, en) => pref.language === "fa" ? fa : en
   const editorOverLimit = text.length > editorCharacterLimit
+  const pronunciationShortcut = status?.platform.startsWith("Darwin") ? "Option + Shift + D" : "Alt + Shift + D"
   const characterLimitLabel = editorCharacterLimit.toLocaleString(pref.language)
   const setText = (next: string) => {
     setSelectedWord("")
@@ -389,7 +390,7 @@ function App() {
                     <Button variant="ghost" aria-pressed={paragraphMode} onClick={() => setParagraphMode(true)}>{t("نریشن پاراگرافی", "Paragraph narration")}</Button>
                   </div>
                   {paragraphMode && <p id="narration-hint">{t("بین پاراگراف‌ها یک سطر خالی بگذارید. صدای هر پاراگراف را در بخش‌های نریشن بسازید.", "Leave a blank line between paragraphs. Generate each paragraph in the narration sections.")}</p>}
-                  <textarea className="editor" dir="auto" aria-label={t("متن گفتار", "Speech text")} aria-describedby={paragraphMode ? "narration-hint editor-count" : "editor-count"} aria-invalid={editorOverLimit || undefined} maxLength={editorCharacterLimit} value={text}
+                  <textarea className="editor" dir="auto" aria-label={t("متن گفتار", "Speech text")} aria-describedby={paragraphMode ? "narration-hint editor-count pronunciation-hint" : "editor-count pronunciation-hint"} aria-invalid={editorOverLimit || undefined} maxLength={editorCharacterLimit} value={text}
                     onChange={event => setText(event.target.value)}
                     onSelect={event => setSelectedWord(selectedPronunciationWord(event.currentTarget))}
                     onKeyDown={event => {
@@ -402,7 +403,7 @@ function App() {
                     placeholder={t("متن فارسی را اینجا بنویسید…", "Write your Persian text here…")} />
                   {selectedWord && <div className="row">
                     <Button variant="outline" className="pronunciation-action" aria-haspopup="dialog" aria-keyshortcuts="Alt+Shift+D" onClick={() => setPronunciationSelection(selectedWord)}>
-                      {t("ثبت تلفظ", "Save pronunciation")} <kbd dir="ltr" aria-hidden="true">Alt + Shift + D</kbd>
+                      {t("ثبت تلفظ", "Save pronunciation")} <kbd dir="ltr" aria-hidden="true">{pronunciationShortcut}</kbd>
                     </Button>
                   </div>}
                   {pronunciationSelection && <PronunciationDialog selection={pronunciationSelection} t={t} onClose={() => setPronunciationSelection("")} />}
@@ -436,6 +437,11 @@ function App() {
                 </details>
                 {running ? <Button className="w-full generate-action" variant="outline" onClick={() => action("generate/cancel")}>{t("لغو تولید", "Cancel generation")}</Button> :
                   !paragraphMode && <Button className="w-full generate-action" disabled={!ready || !text.trim() || editorOverLimit || Boolean(activeParagraph)} onClick={() => generate(text, voice, options)}><PlayIcon size={16} />{t("تولید صدا", "Generate speech")}</Button>}
+                <p id="pronunciation-hint" className="pronunciation-hint">
+                  {t("روی یک واژه در متن دوبار کلیک کن یا آن را انتخاب کن تا دکمهٔ «ثبت تلفظ» ظاهر شود. دکمه را بزن یا از",
+                    "Double-click or select a word in the text to show the Save pronunciation button. Click it or press")}{" "}
+                  <kbd dir="ltr">{pronunciationShortcut}</kbd>{t(" استفاده کن.", ".")}
+                </p>
               </Panel>
               <Panel className="output-panel" title={paragraphMode ? t("بخش‌های نریشن", "Narration sections") : t("خروجی صدا", "Audio output")} icon={<MusicIcon size={18} />}>
                   {paragraphMode ? <NarrationOutput paragraphs={paragraphs} clips={clips} active={activeParagraph} t={t}
