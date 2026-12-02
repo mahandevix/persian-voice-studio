@@ -416,15 +416,19 @@ function App() {
                   <div className="voice-field">
                     <label>
                       {t("صدا", "Voice")}
-                      <Select value={voice} onChange={event => setVoice(event.target.value)}>
+                      <Select value={voice} onChange={event => {
+                        const selected = event.target.value
+                        if (selected === "add-reference-voice") setPage("voices")
+                        else setVoice(selected)
+                      }}>
                         <option value="">{t("صدای پیش‌فرض مدل", "Model default voice")}</option>
                         {voices.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+                        <option value="add-reference-voice">{t("افزودن صدای مرجع", "Add reference voice")}</option>
                       </Select>
                     </label>
                     {voice && <audio className="voice-preview" controls preload="metadata"
                       aria-label={t("پیش‌نمایش صدای مرجع", "Reference voice preview")} src={`/api/voices/${voice}/audio`} />}
                   </div>
-                  <Button variant="ghost" className="reference-action" onClick={() => setPage("voices")}><AddIcon size={18} />{t("افزودن صدای مرجع", "Add reference voice")}</Button>
                   <label>{t("پیش‌تنظیم", "Preset")}<Select value={preset} onChange={event => { setPreset(event.target.value); setOptions({ ...defaults, exaggeration: presets.find(item => item[0] === event.target.value)?.[2] ?? defaults.exaggeration }) }}><option value="" disabled>{t("سفارشی", "Custom")}</option>{presets.map(([en, fa]) => <option key={en} value={en}>{t(fa, en)}</option>)}</Select></label>
                   <AdvancedSettings t={t} options={options}
                     onChange={next => { setOptions(next); setPreset("") }}

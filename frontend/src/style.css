@@ -209,7 +209,6 @@ p { color: var(--subtle); line-height: 1.7; margin: 0; }
   position: absolute; inset-inline-end: 12px; inset-block-start: 50%;
   transform: translateY(-50%); pointer-events: none; color: var(--subtle);
 }
-.reference-action { justify-self: start; margin-block-start: -8px; color: var(--accent-ink); }
 .generate-action { margin-block-start: 4px; }
 .empty-state {
   display: grid; justify-items: center; gap: 8px; text-align: center;
@@ -233,7 +232,7 @@ textarea::placeholder { color: var(--subtle); }
 details summary { cursor: pointer; color: hsl(var(--foreground)); font-size: .89rem; padding-block: 5px; }
 details p { margin-block: 8px; }
 details ul { margin-block: 9px; padding-inline-start: 22px; list-style: disc; }
-.advanced { min-width: 0; border-radius: 12px; background: color-mix(in srgb, var(--surface) 55%, hsl(var(--muted))); }
+.advanced { min-width: 0; border-radius: 12px; background: var(--background); }
 .advanced .advanced-summary {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   min-height: 44px; padding: 10px 12px; border-radius: inherit; font-weight: 650;
