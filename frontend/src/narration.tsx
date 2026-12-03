@@ -1,6 +1,6 @@
 import type { Ref } from "react"
 import type { Entry } from "./api"
-import { PlayIcon, RepeatIcon } from "./solar-icons"
+import { MusicIcon, RepeatIcon } from "./solar-icons"
 import { Button } from "./ui"
 
 export type Paragraph = { key: string; text: string }
@@ -60,7 +60,7 @@ export function NarrationOutput({ paragraphs, clips, active, busy, canGenerate, 
     <div className="narration-summary row" aria-busy={exporting}>
       <p role="status">{complete.toLocaleString(language)} / {paragraphs.length.toLocaleString(language)} {t("بخش آماده", "paragraphs ready")}</p>
       <Button disabled={busy || exporting || complete !== paragraphs.length} onClick={onExport}>
-        {exporting && <span className="narration-spinner" aria-hidden="true" />}
+        {exporting && <span className="activity-spinner" aria-hidden="true" />}
         {exporting ? t("در حال آماده‌سازی فایل…", "Preparing audio file…") : t("دانلود نریشن کامل", "Download full narration")}
       </Button>
     </div>
@@ -78,12 +78,13 @@ export function NarrationOutput({ paragraphs, clips, active, busy, canGenerate, 
         const label = t(`پاراگراف ${number}`, `Paragraph ${number}`)
         const generating = active === paragraph.key
         const action = clip ? t("تولید دوباره", "Regenerate") : t("تولید صدا", "Generate")
+        const buttonLabel = generating ? t("در حال تولید…", "Generating…") : action
         return <li className="narration-part" key={paragraph.key}>
           <div className="narration-row">
             <div className="narration-caption"><h3>{label}</h3><p dir="auto">{paragraph.text}</p></div>
-            <Button variant="outline" aria-label={`${action} · ${label}`} disabled={!canGenerate || busy || exporting} onClick={() => onGenerate(paragraph)}>
-              {clip ? <RepeatIcon size={16} /> : <PlayIcon size={16} />}
-              {generating ? t("در حال تولید…", "Generating…") : action}
+            <Button variant="outline" aria-label={`${buttonLabel} · ${label}`} disabled={!canGenerate || busy || exporting} onClick={() => onGenerate(paragraph)}>
+              {generating ? <span className="activity-spinner" aria-hidden="true" /> : clip ? <RepeatIcon size={16} /> : <MusicIcon size={16} />}
+              {buttonLabel}
             </Button>
           </div>
           {clip && <audio key={clip.id} controls preload="none" aria-label={label} src={`/api/history/${clip.id}/audio`} />}

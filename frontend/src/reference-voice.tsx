@@ -66,7 +66,7 @@ export function ReferenceVoiceDialog({ t, language, runtimeReady, onSave, onClos
       <label>{t("نام صدا", "Voice name")}<input name="name" required maxLength={80}/></label>
       <label>{t("توضیحات", "Description")}<input name="description" maxLength={400}/></label>
       <label>{t("نمونهٔ صوتی", "Reference recording")}<input name="audio" type="file" accept=".wav,.mp3,.flac,.ogg" required onChange={event => { const file = event.target.files?.[0]; setReferencePreview(file ? URL.createObjectURL(file) : "") }} /></label>
-      {referencePreview && <audio className="voice-preview" controls src={referencePreview} />}
+      {referencePreview && <audio controls src={referencePreview} />}
       <p>{t("WAV، MP3، FLAC یا OGG، از ۵ تا ۳۰ ثانیه و حداکثر ۲۵ مگابایت.", "WAV, MP3, FLAC, or OGG, 5–30 seconds and up to 25 MB.")}</p>
       <label className="check"><input name="consent" type="checkbox" required value="true" />{t("برای استفاده از این صدا اجازه دارم.", "I have permission to use this voice.")}</label>
       {voiceError && <p className="error" role="alert" dir="auto">{voiceError}</p>}

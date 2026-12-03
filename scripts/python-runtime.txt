@@ -1,0 +1,3 @@
+aarch64-apple-darwin https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.11.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz 653584400c79b3c1049634c07c37cf84c4068667aa9557f3e9cf3c045cd19bce
+x86_64-apple-darwin https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.11.18%2B20261201-x86_64-apple-darwin-install_only.tar.gz 245f057a5bca4900f6b169d06a22f7a740aa7eed1740ed1c04020ac0c4b87a39
+x86_64-pc-windows-msvc https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.11.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz d43c7fd5ee3382cc92cdc4f7de18d075f9d8354565a7d47b2ca8d83ae0750e0d

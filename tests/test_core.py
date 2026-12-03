@@ -1,5 +1,6 @@
 import io
 import os
+import shlex
 import tempfile
 import unittest
 import wave
@@ -69,6 +70,42 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/status", headers={"Origin": "https://example.com"}).status_code, 403)
         self.assertEqual(self.client.get("/api/status", headers={"Host": "example.com"}).status_code, 400)
         self.assertEqual(self.client.post("/api/model/cancel").status_code, 403)
+
+    def test_shutdown_returns_restart_command_and_opens_terminal_only_on_request(self):
+        from fastapi.testclient import TestClient
+        from backend.app import ROOT, create_app
+
+        shutdowns = []
+        with patch.dict(os.environ, {"PVS_DATA_DIR": self.temp.name}):
+            client = TestClient(create_app(lambda: shutdowns.append(True)), base_url="http://127.0.0.1:8000")
+            self.addCleanup(client.close)
+            with patch("backend.app.platform.system", return_value="Darwin"), \
+                    patch("backend.app.open_restart_terminal", return_value=False) as open_terminal:
+                denied = client.post("/api/stop", json={"open_terminal": True})
+                self.assertEqual(denied.status_code, 403)
+                open_terminal.assert_not_called()
+                response = client.post("/api/stop", headers=self.headers)
+                self.assertEqual(response.status_code, 200)
+                self.assertFalse(response.json()["terminal_failed"])
+                command = shlex.split(response.json()["restart_command"])
+                self.assertEqual(command[-2:], ["/bin/bash", str(ROOT / "start.command")])
+                open_terminal.assert_not_called()
+                response = client.post("/api/stop", headers=self.headers, json={"open_terminal": True})
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.json()["terminal_failed"])
+                open_terminal.assert_called_once_with("Darwin")
+        self.assertEqual(shutdowns, [True, True])
+
+    def test_powershell_restart_command_quotes_literal_paths(self):
+        from backend.app import restart_command
+
+        with patch("backend.app.ROOT", Path("Vajin’s Project [1]")), patch("backend.app.PORT", 8001), \
+                patch.dict(os.environ, {"PVS_DATA_DIR": "enabled"}):
+            command = restart_command("Windows", Path("Vajin's Data"))
+        self.assertIn("Set-Location -LiteralPath 'Vajin’’s Project [1]'", command)
+        self.assertIn("$env:PVS_PORT = '8001'", command)
+        self.assertIn("$env:PVS_DATA_DIR = 'Vajin''s Data'", command)
+        self.assertTrue(command.endswith(r"; .\start.bat }"))
 
     def test_request_limits_apply_before_audio_parsing(self):
         response = self.client.post("/api/voices", headers={**self.headers, "Content-Length": str(27 * 1024 * 1024)})
