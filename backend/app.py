@@ -21,6 +21,7 @@ from .models import Provisioner
 from .pronunciation import WORD, apply_pronunciations, word_key
 from .runtime import Runtime, installation_details
 from .storage import Storage, data_directory
+from .version import APP_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT = int(os.environ.get("PVS_PORT", "8000"))
@@ -124,7 +125,7 @@ def create_app(request_shutdown=None):
         model.cancel.set()
         generator.stop()
 
-    app = FastAPI(title="Vajin – Persian AI Voice Studio", version="0.1.4", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(title="Vajin – Persian AI Voice Studio", version=APP_VERSION, lifespan=lifespan, docs_url=None, redoc_url=None)
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):

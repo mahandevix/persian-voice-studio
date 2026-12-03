@@ -22,6 +22,8 @@ Allow about **6 GB** free on macOS and **7 GB** on Windows for setup and model f
 
 In **Settings → Stop server**, you can stop Vajin and open Terminal on macOS or PowerShell on Windows from the confirmation dialog. After shutdown, select **Copy command**, paste the command into that window, and press Enter. The command includes the full path to Vajin.
 
+When updating Vajin, stop the running copy before launching it from the new folder.
+
 ## Development
 
 In `frontend`, run `npm install` and `npm run build` with Node 22.12 or later. Run `python scripts/launcher.py setup --install-only` to prepare the web environment, then `python scripts/launcher.py smoke` to start the server, check the built UI and stop it. Install `backend/requirements.txt` and `httpx2` in a test environment to run `python -m unittest discover -s tests -v`.

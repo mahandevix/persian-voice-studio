@@ -515,6 +515,14 @@ function App() {
                 <p>{t("دستگاه فعال", "Active device")} · {status.active_device?.toUpperCase() ?? "—"}</p>
                 <div className="row"><Button variant="outline" onClick={() => setPage("setup")}>{t("مدیریت راه‌اندازی", "Manage setup")}</Button><Button variant="outline" disabled={running} onClick={() => action("model/unload")}>{t("آزادسازی مدل از حافظه", "Unload model")}</Button></div>
               </Panel>
+              <Panel title={t("سازنده", "Creator")} icon={<VoiceIcon size={18} />}>
+                <div className="row spread">
+                  <strong>{t("با ماهان بساز", "Build with Mahan")}</strong>
+                  <a href="https://www.youtube.com/channel/UCjZrmGq81L2otaxe0NCAhZQ" target="_blank" rel="noreferrer">
+                    {t("کانال یوتیوب", "YouTube channel")}
+                  </a>
+                </div>
+              </Panel>
               <Panel title={t("داده‌ها و برنامه", "Data and application")} icon={<DatabaseIcon size={18} />}>
                 <p className="path" dir="ltr">{status.data}</p>
                 <p>{t("واجین – استودیوی هوشمند گفتار فارسی", "Vajin – Persian AI Voice Studio")} · <bdi>{status.version}</bdi></p>

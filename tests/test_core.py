@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import shlex
 import tempfile
@@ -52,6 +53,17 @@ class RuntimeDetailsTests(unittest.TestCase):
                 self.assertIn("torch==2.6.0", details["packages"])
 
 
+class LauncherTests(unittest.TestCase):
+    def test_start_does_not_open_an_older_studio(self):
+        from scripts.launcher import serve
+
+        old = {"app": "persian-voice-studio", "version": "0.1.1-beta.1"}
+        with patch("scripts.launcher.request", return_value=old), patch("scripts.launcher.webbrowser.open") as open_browser:
+            with self.assertRaisesRegex(SystemExit, "0.1.1-beta.1 is still running"):
+                serve()
+            open_browser.assert_not_called()
+
+
 class ApiTests(unittest.TestCase):
     def setUp(self):
         from fastapi.testclient import TestClient
@@ -64,6 +76,11 @@ class ApiTests(unittest.TestCase):
         status = self.client.get("/api/status")
         self.assertEqual(status.status_code, 200)
         self.headers = {"x-studio-token": status.json()["token"]}
+
+    def test_settings_version_matches_package(self):
+        manifest = Path(__file__).resolve().parents[1] / "frontend" / "package.json"
+        version = json.loads(manifest.read_text(encoding="utf-8"))["version"]
+        self.assertEqual(self.client.get("/api/status").json()["version"], version)
 
     def test_health_and_origin_guard(self):
         self.assertEqual(self.client.get("/api/health").json()["app"], "persian-voice-studio")

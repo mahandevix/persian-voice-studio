@@ -15,6 +15,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from backend.version import APP_VERSION
+
 PORT = int(os.environ.get("PVS_PORT", "8000"))
 URL = f"http://127.0.0.1:{PORT}"
 ENV = ROOT / ".venv-web"
@@ -30,11 +32,18 @@ def request(path, *, token=None, url=URL):
         return json.load(response)
 
 
-def running():
+def active_studio():
     try:
-        return request("health").get("app") == "persian-voice-studio"
+        health = request("health")
+        if isinstance(health, dict) and health.get("app") == "persian-voice-studio":
+            return health
     except (OSError, ValueError):
-        return False
+        pass
+    return None
+
+
+def running():
+    return active_studio() is not None
 
 
 def setup():
@@ -51,7 +60,8 @@ def setup():
 
 def open_when_ready():
     for _ in range(80):
-        if running():
+        active = active_studio()
+        if active and active.get("version") == APP_VERSION:
             print(f"Vajin: {URL}", flush=True)
             webbrowser.open(URL)
             return
@@ -59,7 +69,12 @@ def open_when_ready():
 
 
 def serve(open_browser=True):
-    if running():
+    active = active_studio()
+    if active:
+        version = active.get("version", "unknown")
+        if version != APP_VERSION:
+            raise SystemExit(f"Vajin {version} is still running at {URL}. Stop it from Settings, "
+                             f"then run the Vajin {APP_VERSION} launcher again.")
         if open_browser:
             webbrowser.open(URL)
         print(f"Vajin is already running at {URL}.")
@@ -107,7 +122,10 @@ def smoke():
             with HTTP.open(url + "/", timeout=2) as response:
                 if b'id="root"' not in response.read():
                     raise SystemExit("The production frontend did not load.")
-            request("stop", token=request("status", url=url)["token"], url=url)
+            status = request("status", url=url)
+            if status["version"] != APP_VERSION:
+                raise SystemExit("The running studio reports the wrong package version.")
+            request("stop", token=status["token"], url=url)
             if process.wait(timeout=15) != 0:
                 raise SystemExit("The studio did not shut down cleanly.")
             print("Startup, frontend response, and authenticated shutdown verified.")
