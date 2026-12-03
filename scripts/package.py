@@ -11,7 +11,7 @@ SOURCE_FILES = {
     "frontend/public": ("vajin-icon-*.png",),
     "frontend/src": ("*.tsx", "*.ts", "*.css", "fonts/*.ttf", "fonts/*.woff2", "fonts/*-OFL.txt"),
     "frontend/dist": ("index.html", "vajin-icon-*.png", "assets/*.js", "assets/*.css", "assets/*.ttf", "assets/*.woff2"),
-    "scripts": ("*.py",),
+    "scripts": ("*.py", "python-runtime.txt"),
     "tests": ("test_*.py",),
     "docs": ("*.md",),
     ".github": ("workflows/*.yml", "dependabot.yml"),

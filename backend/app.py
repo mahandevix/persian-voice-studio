@@ -2,6 +2,8 @@ import asyncio
 import os
 import platform
 import secrets
+import shlex
+import subprocess
 import sys
 import wave
 from contextlib import ExitStack, asynccontextmanager
@@ -66,6 +68,45 @@ class VoiceInfo(BaseModel):
 class Pronunciation(BaseModel):
     word: str = Field(min_length=1, max_length=80)
     pronunciation: str = Field(min_length=1, max_length=120)
+
+
+class StopOptions(BaseModel):
+    open_terminal: bool = False
+
+
+def restart_command(system: str, data: Path) -> str:
+    overrides = {}
+    if PORT != 8000:
+        overrides["PVS_PORT"] = str(PORT)
+    if os.environ.get("PVS_DATA_DIR"):
+        overrides["PVS_DATA_DIR"] = str(data)
+    if system == "Windows":
+        quotes = str.maketrans({char: char * 2 for char in "'‘’‚‛"})
+        commands = [f"Set-Location -LiteralPath '{str(ROOT).translate(quotes)}' -ErrorAction Stop"]
+        for key, value in overrides.items():
+            commands.append(f"$env:{key} = '{value.translate(quotes)}'")
+        commands.append(r".\start.bat")
+        return "& { " + "; ".join(commands) + " }"
+    environment = "".join(f"{key}={shlex.quote(value)} " for key, value in overrides.items())
+    path = shlex.quote(str(ROOT / "start.command"))
+    return f"{environment}/bin/bash {path}"
+
+
+def open_restart_terminal(system: str) -> bool:
+    try:
+        if system == "Darwin":
+            result = subprocess.run(
+                ["/usr/bin/open", "-b", "com.apple.Terminal", str(ROOT)], timeout=5,
+            )
+            return result.returncode == 0
+        if system == "Windows":
+            powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+            subprocess.Popen([str(powershell), "-NoLogo", "-NoProfile"], cwd=ROOT,
+                             creationflags=subprocess.CREATE_NEW_CONSOLE)
+            return True
+    except (OSError, KeyError, subprocess.TimeoutExpired):
+        pass
+    return False
 
 
 def create_app(request_shutdown=None):
@@ -412,12 +453,15 @@ def create_app(request_shutdown=None):
         return pending.put("settings", {"id": "preferences", **body.model_dump()})
 
     @app.post("/api/stop")
-    def stop():
+    def stop(body: StopOptions | None = None):
         if runtime.job["state"] == "installing":
             raise HTTPException(409, "Wait for dependency installation to finish.")
         if request_shutdown is None:
             raise HTTPException(503, "Start the application through its launcher to enable shutdown.")
-        return JSONResponse({"ok": True}, background=BackgroundTask(request_shutdown))
+        system = platform.system()
+        terminal_failed = bool(body and body.open_terminal and not open_restart_terminal(system))
+        return JSONResponse({"ok": True, "restart_command": restart_command(system, pending.path),
+                             "terminal_failed": terminal_failed}, background=BackgroundTask(request_shutdown))
 
     dist = ROOT / "frontend" / "dist"
     if dist.is_dir():

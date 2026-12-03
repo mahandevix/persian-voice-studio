@@ -6,6 +6,7 @@ import { api, exportNarration, type Entry, type Options, type Page, type Prefs, 
 import { NarrationOutput, updateNarration, type Paragraph } from "./narration"
 import { PronunciationDialog, PronunciationPage, selectedPronunciationWord } from "./pronunciation"
 import { ReferenceVoiceDialog } from "./reference-voice"
+import { RestartInstructions, StopServerButton, type StopResult } from "./server-stop"
 import { Button, Select } from "./ui"
 import "./style.css"
 
@@ -133,11 +134,13 @@ function Setup({ status, t, action, openStudio }: { status: Status; t: Translate
   </div>
 }
 
-function AudioOutput({ entry, t }: { entry: Entry; t: Translate }) {
+function AudioOutput({ entry, t, showGenerationTime = false }: { entry: Entry; t: Translate; showGenerationTime?: boolean }) {
   return <div className="audio-output">
     <audio controls preload="metadata" src={audioUrl(entry)} aria-label={t("پخش صدای تولیدشده", "Play generated speech")} />
-    <div className="spread">
-      <span dir="ltr">{entry.duration.toFixed(1)} s · {entry.device.toUpperCase()}</span>
+    <div className="spread audio-output-details">
+      <span>{showGenerationTime && <>{t("زمان تولید", "Generation time")}{" "}</>}
+        <bdi dir="ltr">{(showGenerationTime ? entry.elapsed : entry.duration).toFixed(1)} s · {entry.device.toUpperCase()}</bdi>
+      </span>
       <div className="row">
         <a className="download" href={audioUrl(entry) + "?download=true"} download>{t("دانلود WAV", "Download WAV")}</a>
         <a className="download" href={audioUrl(entry) + "?format=mp3"} download>{t("دانلود MP3", "Download MP3")}</a>
@@ -168,7 +171,7 @@ function App() {
   const [oldest, setOldest] = useState(false)
   const [message, setMessage] = useState("")
   const [connectionLost, setConnectionLost] = useState(false)
-  const [stopped, setStopped] = useState(false)
+  const [stopped, setStopped] = useState<StopResult>()
   const [elapsedClock, setElapsedClock] = useState(() => Date.now())
   const [editing, setEditing] = useState<Voice>()
   const [addingVoice, setAddingVoice] = useState(false)
@@ -177,6 +180,8 @@ function App() {
   const t: Translate = (fa, en) => pref.language === "fa" ? fa : en
   const editorOverLimit = text.length > editorCharacterLimit
   const pronunciationShortcut = status?.platform.startsWith("Darwin") ? "Option + Shift + D" : "Alt + Shift + D"
+  const restartTerminal = status?.platform.startsWith("Windows") ? "PowerShell" : "Terminal"
+  const canOpenTerminal = /^(Darwin|Windows) /.test(status?.platform ?? "")
   const characterLimitLabel = editorCharacterLimit.toLocaleString(pref.language)
   const setText = (next: string) => {
     setSelectedWord("")
@@ -239,8 +244,7 @@ function App() {
     setMessage("")
     try {
       await api(path, method, data)
-      if (path === "stop") setStopped(true)
-      else await Promise.all([refresh(), refreshItems()])
+      await Promise.all([refresh(), refreshItems()])
       return true
     } catch (error) {
       showError(error)
@@ -350,7 +354,7 @@ function App() {
     <aside className="rail">
       <div className="brand"><img className="brand-mark" src="/vajin-icon-180.png" width={42} height={42} alt="" /><div><strong>{t("واجین", "Vajin")}</strong><small>{t("به واژه‌ها صدا بده.", "Give words a voice.")}</small></div></div>
       <nav aria-label={t("بخش‌های برنامه", "Application sections")}>{pages.map(([id, fa, en, Icon]) =>
-        <button key={id} disabled={!page} aria-current={page === id ? "page" : undefined} onClick={() => {
+        <button key={id} disabled={!page || Boolean(stopped)} aria-current={page === id ? "page" : undefined} onClick={() => {
           if (page !== id) setSelectedWord("")
           setPage(id)
         }}><Icon size={18} weight="line-duotone" />{t(fa, en)}</button>)}</nav>
@@ -372,8 +376,10 @@ function App() {
           </Button>}
         </header>}
         {message && <div role="alert" className="error note" dir="auto">{message}</div>}
-        {page && connectionLost && <p role="status" className="note">{t("اتصال به سرور محلی قطع شده. دوباره در حال اتصال هستیم.", "Connection to the local server was lost. Reconnecting…")}</p>}
-        {stopped ? <p>{t("سرور متوقف شد. برای ادامه برنامه را دوباره اجرا کنید.", "The server stopped. Launch the application again to continue.")}</p> :
+        {page && !stopped && connectionLost && <p role="status" className="note">{t("اتصال به سرور محلی قطع شده. دوباره در حال اتصال هستیم.", "Connection to the local server was lost. Reconnecting…")}</p>}
+        {stopped ? <Panel title={t("سرور متوقف شد", "Server stopped")}>
+          <RestartInstructions result={stopped} terminal={restartTerminal} t={t} />
+        </Panel> :
           status && page && <>
           {page === "setup" && <Setup status={status} t={t} action={action} openStudio={() => setPage("studio")} />}
           {page === "dictionary" && <PronunciationPage t={t} />}
@@ -425,7 +431,7 @@ function App() {
                         <option value="add-reference-voice">{t("افزودن صدای مرجع", "Add reference voice")}</option>
                       </Select>
                     </label>
-                    {voice && <audio className="voice-preview" controls preload="metadata"
+                    {voice && <audio controls preload="metadata"
                       aria-label={t("پیش‌نمایش صدای مرجع", "Reference voice preview")} src={`/api/voices/${voice}/audio`} />}
                   </div>
                   <label>{t("پیش‌تنظیم", "Preset")}<Select value={preset} onChange={event => { setPreset(event.target.value); setOptions({ ...defaults, exaggeration: presets.find(item => item[0] === event.target.value)?.[2] ?? defaults.exaggeration }) }}><option value="" disabled>{t("سفارشی", "Custom")}</option>{presets.map(([en, fa]) => <option key={en} value={en}>{t(fa, en)}</option>)}</Select></label>
@@ -433,7 +439,7 @@ function App() {
                     onChange={next => { setOptions(next); setPreset("") }}
                     onReset={() => { setOptions(defaults); setPreset("Default") }} />
                   {running ? <Button className="w-full generate-action" variant="outline" onClick={() => action("generate/cancel")}>{t("لغو تولید", "Cancel generation")}</Button> :
-                    !paragraphMode && <Button className="w-full generate-action" disabled={!ready || !text.trim() || editorOverLimit || Boolean(activeParagraph)} onClick={() => generate(text, voice, options)}>{t("تولید صدا", "Generate speech")}</Button>}
+                    !paragraphMode && <Button className="w-full generate-action" disabled={!ready || !text.trim() || editorOverLimit || Boolean(activeParagraph)} onClick={() => generate(text, voice, options)}><MusicIcon size={16} />{t("تولید صدا", "Generate speech")}</Button>}
                 </Panel>
                 <Panel title={t("راهنمای ثبت تلفظ", "Pronunciation help")} icon={<HelpIcon size={18} />}>
                   <p id="pronunciation-hint" className="pronunciation-hint">
@@ -448,8 +454,13 @@ function App() {
                     busy={running || Boolean(activeParagraph)} canGenerate={Boolean(ready) && !editorOverLimit} exporting={exportingNarration} language={pref.language}
                     downloadUrl={downloadUrl} downloadLink={narrationDownloadLink} exportError={narrationExportError}
                     onGenerate={generateParagraph} onExport={() => downloadNarration(clipIds)} /> :
-                    running ? <div role="status"><p>{t("در حال تولید صدا…", "Generating speech…")} · {status.generation.device?.toUpperCase()} · {Math.max(0, Math.floor(elapsedClock / 1000 - (status.generation.started ?? elapsedClock / 1000)))} s</p><progress aria-label={t("وضعیت تولید صدا", "Speech generation status")} /></div> : entry ?
-                    <><AudioOutput entry={entry} t={t} /><div className="row"><Button variant="outline" onClick={() => generate(entry.text, entry.voice_id ?? "", entry.options)}><RepeatIcon size={16} />{t("تولید دوباره", "Regenerate")}</Button><Button variant="ghost" onClick={() => { if (confirm(t("این خروجی حذف شود؟", "Delete this audio?"))) void action(`history/${entry.id}`, "DELETE") }}>{t("حذف", "Delete")}</Button></div></> :
+                    running ? <div role="status">
+                      <p className="row"><span className="activity-spinner" aria-hidden="true" />
+                        {t("در حال تولید صدا…", "Generating speech…")} · {status.generation.device?.toUpperCase()} · {Math.max(0, Math.floor(elapsedClock / 1000 - (status.generation.started ?? elapsedClock / 1000)))} s
+                      </p>
+                      <progress aria-label={t("وضعیت تولید صدا", "Speech generation status")} />
+                    </div> : entry ?
+                    <><AudioOutput entry={entry} t={t} showGenerationTime /><div className="row"><Button variant="outline" onClick={() => generate(entry.text, entry.voice_id ?? "", entry.options)}><RepeatIcon size={16} />{t("تولید دوباره", "Regenerate")}</Button><Button variant="ghost" onClick={() => { if (confirm(t("این خروجی حذف شود؟", "Delete this audio?"))) void action(`history/${entry.id}`, "DELETE") }}>{t("حذف", "Delete")}</Button></div></> :
                     <div className="empty-state"><MusicIcon size={24} /><p>{t("خروجی پس از تولید در اینجا نمایش داده می‌شود.", "Generated audio appears here.")}</p></div>}
                   {!paragraphMode && status.generation.error && <p className="error" dir="auto">{status.generation.error}</p>}
                 </Panel>
@@ -466,7 +477,7 @@ function App() {
                   <label>{t("توضیحات", "Description")}<input value={editing.description} onChange={event => setEditing({ ...editing, description: event.target.value })} maxLength={400} /></label>
                   <div className="row"><Button type="submit">{t("ذخیره", "Save")}</Button><Button variant="ghost" onClick={() => setEditing(undefined)}>{t("لغو", "Cancel")}</Button></div>
                 </form> : item.description && <p>{item.description}</p>}
-                <audio className="voice-preview" controls preload="none" src={`/api/voices/${item.id}/audio`}
+                <audio controls preload="none" src={`/api/voices/${item.id}/audio`}
                   aria-label={t(`پخش صدای ${item.name}`, `Play ${item.name}`)} />
                 <div className="row">
                   <Button variant="outline" onClick={() => { setVoice(item.id); setPage("studio") }}>{t("استفاده در استودیو", "Use in Studio")}</Button>
@@ -507,7 +518,7 @@ function App() {
               <Panel title={t("داده‌ها و برنامه", "Data and application")} icon={<DatabaseIcon size={18} />}>
                 <p className="path" dir="ltr">{status.data}</p>
                 <p>{t("واجین – استودیوی هوشمند گفتار فارسی", "Vajin – Persian AI Voice Studio")} · <bdi>{status.version}</bdi></p>
-                <div className="row"><a href="https://huggingface.co/ramin-mahmoodi/Chatterbox-Persian-Expressive" target="_blank" rel="noreferrer">{t("منبع و مجوز مدل", "Model source and license")}</a><Button variant="outline" onClick={() => { if (confirm(t("سرور متوقف می‌شود. برای ادامه باید برنامه را دوباره اجرا کنید.", "Stopping the server requires relaunching the application to continue."))) void action("stop") }}>{t("توقف سرور", "Stop server")}</Button></div>
+                <div className="row"><a href="https://huggingface.co/ramin-mahmoodi/Chatterbox-Persian-Expressive" target="_blank" rel="noreferrer">{t("منبع و مجوز مدل", "Model source and license")}</a><StopServerButton terminal={canOpenTerminal ? restartTerminal : undefined} onStop={setStopped} t={t} /></div>
               </Panel>
             </div>
           </>}
