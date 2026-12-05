@@ -84,7 +84,7 @@ class ComparisonText(BaseModel):
 
 
 class ComparisonSegment(ComparisonText):
-    expression: Literal["calm", "neutral", "expressive"]
+    expression: Literal["calm", "neutral", "expressive", "angry"]
     pause_ms: int = Field(ge=0, le=900)
 
 
@@ -93,9 +93,12 @@ class CompareVoice(BaseModel):
     interval: tuple[float, float]
 
 
+ComparisonVariant = Literal["baseline", "calibrated", "suggested", "tagged"]
+
+
 class ComparisonChoice(BaseModel):
     run: UUID
-    variant: Literal["baseline", "calibrated", "tagged"]
+    variant: ComparisonVariant
 
 
 class Pronunciation(BaseModel):
@@ -563,7 +566,7 @@ def create_app(request_shutdown=None):
             }, calibration=True)
 
     @app.get("/api/voices/{key}/fidelity/comparison/{run}/{variant}")
-    def comparison_audio(key: UUID, run: UUID, variant: Literal["original", "baseline", "calibrated", "tagged"]):
+    def comparison_audio(key: UUID, run: UUID, variant: Literal["original"] | ComparisonVariant):
         result = pending.get("comparison", key.hex)
         path = pending.path / "fidelity" / key.hex / "comparisons" / run.hex / f"{variant}.wav"
         if not result or result["run"] != run.hex or not path.is_file():
@@ -574,7 +577,9 @@ def create_app(request_shutdown=None):
     def select_comparison(key: UUID, body: ComparisonChoice):
         with generator.lock:
             result = pending.get("comparison", key.hex)
-            if not result or result["run"] != body.run.hex:
+            if not result or result["run"] != body.run.hex or all(
+                sample["variant"] != body.variant for sample in result["samples"]
+            ):
                 raise HTTPException(404, "Comparison recording not found.")
             return pending.put("comparison", {**result, "preferred": body.variant})
 

@@ -9,6 +9,14 @@ DEFAULT_PAUSE_MS = 220
 EXPRESSION_SHIFT = {"calm": -0.16, "neutral": 0.0, "expressive": 0.18}
 
 
+def expression_strength(base, tag):
+    if tag == "angry":
+        # The Persian engine exposes expression strength, not a categorical
+        # anger control. Use the high end of its supported range for this trial.
+        return max(base, 0.68)
+    return min(0.70, max(0.25, base + EXPRESSION_SHIFT[tag]))
+
+
 def split_passage(text):
     parts = [part.strip() for part in re.split(r"(?<=[.!?؟؛،…])\s+|\n+", text.strip()) if part.strip()]
     return [*parts[:2], " ".join(parts[2:])] if len(parts) > 3 else parts

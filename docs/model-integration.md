@@ -18,7 +18,7 @@ SpeechBrain ECAPA-TDNN compares locally computed 16 kHz speaker embeddings using
 
 The expression comparison uses an audible excerpt from the original recording. The editor uses relative energy and measured pauses in that excerpt to suggest calm, neutral, or expressive reading and pauses for up to three sections. Vajin turns those tags into bounded Chatterbox exaggeration adjustments and silence between sections. Optional local transcription provides an editable first draft of the excerpt text.
 
-All three reads use the same text, section boundaries, and sampling seeds. The default read uses the original recording and default settings. The other reads share the selected calibration, and the tagged read applies the expression and pause controls. Cosine scores in this comparison use the same excerpt that guided the tags and are exploratory. Annotation of a listening preference is stored with the comparison.
+The reads use the same text, section boundaries, and sampling seeds. The default read uses the original recording and default settings. The other reads share the selected calibration. Edited tags can be compared directly with the suggested tags. **No tag** uses the saved expression strength for the section. **Angry** uses a high value of the engine’s expression-strength control as an approximation. Cosine scores in this comparison use the same excerpt that guided the tags and are exploratory. Annotation of a listening preference is stored with the comparison.
 
 ## Runtime download estimates
 

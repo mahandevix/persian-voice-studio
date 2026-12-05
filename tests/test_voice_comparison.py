@@ -57,3 +57,37 @@ class ComparisonTests(unittest.TestCase):
             self.assertEqual([entry[1] for entry in calls], [str(original)] * 2 + [str(selected)] * 3)
             self.assertEqual(calls[-1][2]["exaggeration"], 0.25)
             self.assertEqual(len(sf.read(root / "original.wav")[0]), 4 * RATE)
+
+    def test_edited_tags_keep_a_matched_read_with_the_original_suggestions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            original = root / "reference.wav"
+            audio = np.concatenate((tone(.08, 2), np.zeros(round(RATE * .38)), tone(.30, 2)))
+            sf.write(original, audio, RATE)
+            parts = ["آسمان ابری است.", "به خانه می‌روم."]
+            interval = (0, len(audio) / RATE)
+            suggested = suggest_segments(audio, RATE, interval, parts)
+            edited = [{**suggested[0], "expression": "angry"}, {**suggested[1], "expression": "neutral"}]
+            calls = []
+
+            def synthesize(text, path, options, output):
+                calls.append((text, options["seed"], options["exaggeration"]))
+                sf.write(output, tone(options["exaggeration"], 1), RATE)
+
+            with patch("backend.voice_comparison.SpeakerScorer", side_effect=ImportError), \
+                    patch("backend.voice_comparison.IntelligibilityScorer", side_effect=ImportError):
+                result = generate_comparison({
+                    "work": root, "reference": original, "selected_reference": original, "interval": interval,
+                    "segments": edited, "settings": {"exaggeration": 0.4}, "baseline": {"exaggeration": 0.55},
+                    "scoring_models": root, "embedding_cache": root, "calibration_version": {"candidate": 3},
+                }, synthesize, lambda *status: None)
+
+            self.assertEqual([row["variant"] for row in result["samples"]],
+                             ["baseline", "calibrated", "suggested", "tagged"])
+            self.assertEqual(result["suggested_segments"], suggested)
+            self.assertIn((parts[0], 1842, 0.25), calls)
+            self.assertIn((parts[0], 1842, 0.68), calls)
+            suggested_audio, _ = sf.read(root / "suggested.wav")
+            tagged_audio, _ = sf.read(root / "tagged.wav")
+            self.assertEqual(len(suggested_audio), len(tagged_audio))
+            self.assertFalse(np.array_equal(suggested_audio, tagged_audio))

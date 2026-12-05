@@ -2,14 +2,15 @@ import { useEffect, useRef, useState, type SyntheticEvent } from "react"
 import { api, type CalibrationJob, type Voice } from "./api"
 import { Button, Select } from "./ui"
 
-type Expression = "calm" | "neutral" | "expressive"
+type Expression = "calm" | "neutral" | "expressive" | "angry"
 type Segment = { text: string; expression: Expression; pause_ms: number }
 type Plan = { interval: [number, number]; segments: Segment[] }
-type Variant = "baseline" | "calibrated" | "tagged"
+type Variant = "baseline" | "calibrated" | "suggested" | "tagged"
 type Sample = { variant: Variant; duration: number; cosine: number | null; cer: number | null; transcript: string | null }
 type Comparison = Plan & {
   run: string; samples: Sample[]; metric_warnings: Record<string, string>; preferred?: Variant
   calibration: { run: string; candidate: number }
+  suggested_segments?: Segment[] | null
 }
 type Props = {
   voice: Voice; endpoint: string; ready: boolean; busy: boolean; job?: CalibrationJob
@@ -22,6 +23,7 @@ export function VoiceComparison({ voice, endpoint, ready, busy, job, t, onRefres
   const [result, setResult] = useState<Comparison | null>()
   const [pending, setPending] = useState("")
   const [error, setError] = useState("")
+  const editor = useRef<HTMLTextAreaElement>(null)
   const playing = useRef<HTMLAudioElement>(null)
   const playOne = (event: SyntheticEvent<HTMLAudioElement>) => {
     if (playing.current !== event.currentTarget) playing.current?.pause()
@@ -49,15 +51,20 @@ export function VoiceComparison({ voice, endpoint, ready, busy, job, t, onRefres
     setPlan(await api<Plan>(`${endpoint}/plan`, "POST", { text: value }))
   }
   const expressions = {
+    neutral: t("بدون تگ", "No tag"),
     calm: t("آرام", "Calm"),
-    neutral: t("خنثی", "Neutral"),
     expressive: t("پرانرژی", "Expressive"),
+    angry: t("خشمگین (آزمایشی)", "Angry (experimental)"),
   }
   const names = {
     baseline: t("پیش‌فرض با مرجع اولیه", "Default with original reference"),
     calibrated: t("کالیبره", "Calibrated"),
-    tagged: t("کالیبره با تگ‌ها", "Calibrated with tags"),
+    suggested: t("کالیبره با تگ‌های پیشنهادی", "Calibrated with suggested tags"),
+    tagged: result?.suggested_segments ? t("کالیبره با تگ‌های دستی", "Calibrated with edited tags") :
+      t("کالیبره با تگ‌ها", "Calibrated with tags"),
   }
+  const taggedText = (segment: Segment) =>
+    `${segment.expression === "neutral" ? "" : `[${expressions[segment.expression]}] `}${segment.text}${segment.pause_ms ? ` [${t("مکث", "Pause")} ${segment.pause_ms} ms]` : ""}`
   const planDisabled = Boolean(pending) || busy
   const savedProfile = voice.fidelity
   return <section className="stack comparison-panel">
@@ -70,7 +77,7 @@ export function VoiceComparison({ voice, endpoint, ready, busy, job, t, onRefres
           aria-label={t("پخش بخش مرجع", "Play reference excerpt")} />
       </div>
       <label>{t("متن مقایسه", "Comparison text")}
-        <textarea rows={2} maxLength={180} dir="auto" value={text} disabled={Boolean(pending) || working}
+        <textarea ref={editor} rows={2} maxLength={180} dir="auto" value={text} disabled={Boolean(pending) || working}
           onChange={event => { setText(event.target.value); setPlan(undefined) }}
           placeholder={t("متن همین بخش را وارد کن تا واژه‌ها هم یکسان باشند.", "Enter the excerpt text to compare the same words.")} />
       </label>
@@ -89,8 +96,7 @@ export function VoiceComparison({ voice, endpoint, ready, busy, job, t, onRefres
       {plan && <>
         <ol className="calibration-samples">
           {plan.segments.map((segment, index) => <li className="stack" key={index}>
-            <p dir="auto"><bdi>{`[${expressions[segment.expression]}]`}</bdi> {segment.text}
-              {index < plan.segments.length - 1 && <bdi>{` [${t("مکث", "Pause")} ${segment.pause_ms} ms]`}</bdi>}</p>
+            <p dir="auto">{taggedText(segment)}</p>
             <div className="row">
               <label>{t("لحن", "Expression")}<Select value={segment.expression} disabled={planDisabled}
                 onChange={event => setPlan({ ...plan, segments: plan.segments.map((item, position) => position === index ?
@@ -109,7 +115,7 @@ export function VoiceComparison({ voice, endpoint, ready, busy, job, t, onRefres
           onClick={() => void perform("generate", async () => {
             await api(endpoint, "POST", plan)
             await onRefresh()
-          })}>{t("ساخت سه خوانش", "Generate three reads")}</Button></div>
+          })}>{t("ساخت خوانش‌های مقایسه", "Generate comparison reads")}</Button></div>
       </>}
     </>}
     {working && <div role="status">
@@ -127,7 +133,11 @@ export function VoiceComparison({ voice, endpoint, ready, busy, job, t, onRefres
     {(error || job?.error) && <p className="error" role="alert" dir="auto">{error || job?.error}</p>}
     {result && <>
       <p dir="auto">{result.segments.map(segment => segment.text).join(" ")}</p>
-      <p dir="auto">{result.segments.map(segment => `[${expressions[segment.expression]}] ${segment.text}${segment.pause_ms ? ` [${t("مکث", "Pause")} ${segment.pause_ms} ms]` : ""}`).join(" ")}</p>
+      {savedProfile && <div><Button variant="outline" disabled={planDisabled} onClick={() => {
+        setText(result.segments.map(segment => segment.text).join(" "))
+        setPlan({ interval: result.interval, segments: result.segments })
+        editor.current?.focus()
+      }}>{t("ویرایش تگ‌های همین مقایسه", "Edit tags for this comparison")}</Button></div>}
       {savedProfile && (savedProfile.run !== result.calibration.run || savedProfile.candidate !== result.calibration.candidate) &&
         <p>{t("این نمونه‌ها با انتخاب کالیبراسیون قبلی ساخته شدند.", "These samples use an earlier calibration choice.")}</p>}
       <p>{t("کسینوس بر اساس همین بخش مرجع محاسبه شده و برای مقایسهٔ اولیه است.", "Cosine uses this reference excerpt and is exploratory.")}</p>
@@ -141,6 +151,9 @@ export function VoiceComparison({ voice, endpoint, ready, busy, job, t, onRefres
         </li>
         {result.samples.map(sample => <li key={sample.variant} className="stack">
           <strong>{names[sample.variant]}{result.preferred === sample.variant && <> · {t("انتخاب من", "My preference")}</>}</strong>
+          {sample.variant === "suggested" && result.suggested_segments &&
+            <p dir="auto">{result.suggested_segments.map(taggedText).join(" ")}</p>}
+          {sample.variant === "tagged" && <p dir="auto">{result.segments.map(taggedText).join(" ")}</p>}
           <audio controls preload="none" onPlay={playOne} src={`/api/${endpoint}/${result.run}/${sample.variant}`}
             aria-label={names[sample.variant]} />
           <p>
