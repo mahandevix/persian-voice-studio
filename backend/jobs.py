@@ -42,6 +42,7 @@ class Generator:
             if calibration:
                 work = self.storage.path / "tmp" / key
                 self.calibration = {**context, "voice_id": data["voice_id"], "phase": "loading",
+                                    "mode": "comparison" if data.get("comparison") else "sweep",
                                     "completed": 0, "total": 0}
                 threading.Thread(target=self._calibrate, args=(self.connection, key, work, data), daemon=True).start()
                 return self.calibration
@@ -64,7 +65,7 @@ class Generator:
                         continue
                     if "error" in result:
                         raise RuntimeError(result["error"])
-                    self._save_calibration(key, work, data["voice_id"], result)
+                    self._save_calibration(key, work, data["voice_id"], result, data.get("comparison", False))
                     self.calibration = {**self.calibration, "state": "done",
                                         "completed": self.calibration["total"]}
                     self.active = None
@@ -79,13 +80,14 @@ class Generator:
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
-    def _save_calibration(self, key, work, voice_id, result):
-        folder = self.storage.path / "fidelity" / voice_id / "runs"
+    def _save_calibration(self, key, work, voice_id, result, comparison):
+        kind = "comparison" if comparison else "calibration"
+        folder = self.storage.path / "fidelity" / voice_id / ("comparisons" if comparison else "runs")
         folder.mkdir(parents=True, mode=0o700, exist_ok=True)
         published = folder / key
         work.replace(published)
         try:
-            self.storage.put("calibration", {"id": voice_id, "run": key, **result})
+            self.storage.put(kind, {"id": voice_id, "run": key, **result})
         except Exception:
             shutil.rmtree(published, ignore_errors=True)
             raise

@@ -9,7 +9,7 @@ FRAME = 0.02
 MAX_WINDOWS = 2
 
 
-def activity(audio, rate):
+def activity(audio, rate, *, noise_ceiling=0.30):
     """Energy-based voice activity estimate with conservative edge padding."""
     if not audio.size or not np.isfinite(audio).all():
         raise ValueError("The recording contains no usable audio samples.")
@@ -21,13 +21,13 @@ def activity(audio, rate):
     # The lower bound catches near-silence. Cap the noise-floor contribution so
     # a continuous voiced recording cannot raise the threshold above itself.
     quiet, loud = np.percentile(rms, [15, 90])
-    active = rms >= max(0.0015, min(quiet * 3, loud * 0.30), loud * 0.08)
+    active = rms >= max(0.0015, min(quiet * 3, loud * noise_ceiling), loud * 0.08)
     persistent = np.convolve(active.astype(int), np.ones(5, dtype=int), mode="same") >= 3
     return persistent, rms
 
 
-def analyze(audio, rate):
-    active, rms = activity(audio, rate)
+def analyze(audio, rate, *, noise_ceiling=0.30):
+    active, rms = activity(audio, rate, noise_ceiling=noise_ceiling)
     voiced = np.flatnonzero(active)
     # Keep 200 ms around the first and last detected speech. Internal pauses stay intact.
     start = max(0, voiced[0] - 10) if len(voiced) else 0

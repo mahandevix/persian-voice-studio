@@ -7,6 +7,7 @@ export type Voice = {
 }
 export type CalibrationJob = {
   state: "idle" | "running" | "done" | "cancelled" | "error"
+  mode?: "sweep" | "comparison"
   id?: string; voice_id?: string; phase?: string; completed?: number; total?: number; error?: string
 }
 export type Entry = { id: string; text: string; created: string; duration: number; elapsed: number; voice_id: string | null; voice: string | null; model: string; device: string; options: Options }

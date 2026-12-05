@@ -1,4 +1,6 @@
 import asyncio
+import io
+import json
 import os
 import platform
 import secrets
@@ -9,10 +11,11 @@ import sys
 import wave
 from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
@@ -20,7 +23,7 @@ from starlette.background import BackgroundTask
 from .jobs import Generator
 from .models import Provisioner
 from .pronunciation import WORD, apply_pronunciations, word_key
-from .runtime import Runtime, installation_details
+from .runtime import ENGINE_PYTHON, Runtime, installation_details
 from .storage import Storage, data_directory
 from .version import APP_VERSION
 
@@ -74,6 +77,25 @@ class CalibrateVoice(BaseModel):
 class ApplyCalibration(BaseModel):
     run: UUID
     candidate: int = Field(ge=0, le=5)
+
+
+class ComparisonText(BaseModel):
+    text: str = Field(min_length=1, max_length=180)
+
+
+class ComparisonSegment(ComparisonText):
+    expression: Literal["calm", "neutral", "expressive"]
+    pause_ms: int = Field(ge=0, le=900)
+
+
+class CompareVoice(BaseModel):
+    segments: list[ComparisonSegment] = Field(min_length=1, max_length=3)
+    interval: tuple[float, float]
+
+
+class ComparisonChoice(BaseModel):
+    run: UUID
+    variant: Literal["baseline", "calibrated", "tagged"]
 
 
 class Pronunciation(BaseModel):
@@ -452,6 +474,109 @@ def create_app(request_shutdown=None):
         if not path.is_file():
             raise HTTPException(404, "Reference clip not found.")
         return FileResponse(path, media_type="audio/wav")
+
+    def comparison_source(key):
+        from .prosody import reference_excerpt
+        from .reference_audio import read_reference
+
+        get_item("voices", key)
+        path = pending.path / "voices" / f"{key.hex}.wav"
+        result = pending.get("calibration", key.hex)
+        try:
+            audio, rate = read_reference(path)
+            interval = reference_excerpt(audio, rate, result.get("held_out") if result else None)
+        except (OSError, RuntimeError, ValueError) as error:
+            raise HTTPException(422, "The reference recording could not be analyzed.") from error
+        return path, audio, rate, interval
+
+    @app.get("/api/voices/{key}/fidelity/comparison")
+    def voice_comparison(key: UUID):
+        get_item("voices", key)
+        return pending.get("comparison", key.hex)
+
+    @app.get("/api/voices/{key}/fidelity/comparison/reference")
+    def comparison_reference(key: UUID):
+        import soundfile as sf
+        from .reference_audio import cut
+
+        _, audio, rate, interval = comparison_source(key)
+        wav = io.BytesIO()
+        sf.write(wav, cut(audio, rate, interval), rate, format="WAV", subtype="PCM_16")
+        return Response(wav.getvalue(), media_type="audio/wav")
+
+    @app.post("/api/voices/{key}/fidelity/comparison/transcript")
+    def comparison_transcript(key: UUID):
+        path, _, _, interval = comparison_source(key)
+        try:
+            command = [str(ENGINE_PYTHON), "-m", "backend.voice_comparison", str(path),
+                       str(pending.path / "models" / "fidelity"), *map(str, interval)]
+            completed = subprocess.run(command, cwd=ROOT, timeout=60, capture_output=True,
+                                       text=True, check=True, env={**os.environ, "HF_HUB_OFFLINE": "1"})
+            transcript = json.loads(completed.stdout.splitlines()[-1])
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError) as error:
+            raise HTTPException(409, "Local transcription is unavailable. Enter the excerpt text manually.") from error
+        if not transcript.strip():
+            raise HTTPException(422, "No speech was transcribed. Enter the excerpt text manually.")
+        return {"text": transcript}
+
+    @app.post("/api/voices/{key}/fidelity/comparison/plan")
+    def comparison_plan(key: UUID, body: ComparisonText):
+        from .prosody import split_passage, suggest_segments
+
+        _, audio, rate, interval = comparison_source(key)
+        parts = split_passage(body.text)
+        if not parts or "[" in body.text or "]" in body.text or any(
+            not any(char.isalpha() for char in part) for part in parts
+        ):
+            raise HTTPException(422, "Enter a short excerpt. Use the expression controls to set tags.")
+        try:
+            return {"interval": interval, "segments": suggest_segments(audio, rate, interval, parts)}
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+
+    @app.post("/api/voices/{key}/fidelity/comparison")
+    def compare_voice(key: UUID, body: CompareVoice):
+        with generator.lock:
+            voice = get_item("voices", key)
+            profile = voice.get("fidelity")
+            if not profile:
+                raise HTTPException(409, "Save a calibrated sample for this voice first.")
+            reference, _, _, interval = comparison_source(key)
+            if tuple(interval) != body.interval:
+                raise HTTPException(409, "The reference excerpt changed. Suggest tags again for the current excerpt.")
+            selected = pending.path / "fidelity" / key.hex / profile["file"] if profile["file"] else reference
+            if not selected.is_file():
+                raise HTTPException(409, "The saved calibration clip is missing.")
+            segments = [segment.model_dump() for segment in body.segments]
+            segments[-1]["pause_ms"] = 0
+            passage = " ".join(segment["text"].strip() for segment in segments)
+            if len(passage) > 180 or "[" in passage or "]" in passage or any(
+                not any(char.isalpha() for char in segment["text"]) for segment in segments
+            ):
+                raise HTTPException(422, "Use up to 180 characters of text and select the tags separately.")
+            return start_generation({
+                "comparison": True, "voice_id": key.hex, "reference": reference, "selected_reference": selected,
+                "segments": segments, "interval": interval, "baseline": Options().model_dump(),
+                "settings": profile["options"], "scoring_models": pending.path / "models" / "fidelity",
+                "embedding_cache": pending.path / "fidelity" / key.hex / "embeddings",
+                "calibration_version": {"run": profile["run"], "candidate": profile["candidate"]},
+            }, calibration=True)
+
+    @app.get("/api/voices/{key}/fidelity/comparison/{run}/{variant}")
+    def comparison_audio(key: UUID, run: UUID, variant: Literal["original", "baseline", "calibrated", "tagged"]):
+        result = pending.get("comparison", key.hex)
+        path = pending.path / "fidelity" / key.hex / "comparisons" / run.hex / f"{variant}.wav"
+        if not result or result["run"] != run.hex or not path.is_file():
+            raise HTTPException(404, "Comparison recording not found.")
+        return FileResponse(path, media_type="audio/wav")
+
+    @app.put("/api/voices/{key}/fidelity/comparison")
+    def select_comparison(key: UUID, body: ComparisonChoice):
+        with generator.lock:
+            result = pending.get("comparison", key.hex)
+            if not result or result["run"] != body.run.hex:
+                raise HTTPException(404, "Comparison recording not found.")
+            return pending.put("comparison", {**result, "preferred": body.variant})
 
     @app.put("/api/voices/{key}/fidelity")
     def apply_calibration(key: UUID, body: ApplyCalibration):

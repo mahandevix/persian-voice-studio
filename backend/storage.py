@@ -56,4 +56,4 @@ class Storage:
 
     def delete_voice(self, key):
         with self.connect() as db:
-            db.execute("DELETE FROM items WHERE id=? AND kind IN ('voices', 'calibration')", (key,))
+            db.execute("DELETE FROM items WHERE id=? AND kind IN ('voices', 'calibration', 'comparison')", (key,))

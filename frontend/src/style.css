@@ -214,6 +214,9 @@ textarea.restart-command {
 .calibration-samples { display: grid; gap: 10px; padding: 0; list-style: none; }
 .calibration-samples > li { padding: 12px; border-radius: 12px; background: var(--background); }
 .calibration-samples audio { max-width: 100%; }
+.comparison-panel { border-block: 1px solid hsl(var(--border)); padding-block: 14px; }
+.comparison-panel textarea { min-block-size: 4.5rem; resize: vertical; }
+.comparison-panel input[type="number"] { max-inline-size: 9rem; }
 .select-field { position: relative; display: block; min-width: 0; }
 .select-field select { appearance: none; padding-inline-end: 40px; }
 .select-chevron {

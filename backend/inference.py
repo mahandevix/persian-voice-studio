@@ -108,7 +108,13 @@ def worker(connection, directory, device):
                 def generate_passage(text, reference, options, output):
                     synthesize_file(engine, text, reference, options, output)
 
-                connection.send(calibration_result(job, generate_passage, progress))
+                if job.get("comparison"):
+                    from .voice_comparison import generate_comparison
+
+                    result = generate_comparison(job, generate_passage, progress)
+                else:
+                    result = calibration_result(job, generate_passage, progress)
+                connection.send(result)
                 continue
             duration = synthesize_file(engine, job.get("spoken_text", job["text"]),
                                        job.get("reference"), job["options"], job["output"])

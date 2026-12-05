@@ -61,4 +61,6 @@ On Windows PowerShell:
 
 Open **Voices → Experimental voice calibration** on a profile. For the clearest comparison, add a second recording of the same speaker under its own profile and select it for evaluation. Generate comparison samples, audition them, and save the preferred sample for the voice. The chosen clip and settings become that voice’s defaults in Studio. The original can be restored from the same panel. With the optional models unavailable, the panel still generates samples for manual selection.
 
+After saving a calibration sample, open **Compare calibration and expression tags** on the same profile. Enter the words from the audible excerpt or use local transcription to start the script. Review the text and edit the suggested expression and pause tags. **Generate three reads** compares original settings, the saved calibration, and the same calibration with tags. The comparison keeps your listening preference alongside the audio.
+
 [Model integration](docs/model-integration.md) · [OpenAPI documentation](http://127.0.0.1:8000/docs) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [MIT license](LICENSE)

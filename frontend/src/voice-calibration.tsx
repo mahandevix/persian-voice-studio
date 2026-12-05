@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { api, type CalibrationJob, type Options, type Voice } from "./api"
 import { Button, Select } from "./ui"
+import { VoiceComparison } from "./voice-comparison"
 
 type Quality = { duration: number; speech_seconds: number; warnings: string[] }
 type Candidate = {
@@ -26,7 +27,8 @@ export function VoiceCalibration({ voice, voices, job, ready, busy, t, onRefresh
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const endpoint = `voices/${voice.id}/fidelity`
-  const current = job?.voice_id === voice.id ? job : undefined
+  const voiceJob = job?.voice_id === voice.id ? job : undefined
+  const current = voiceJob?.mode !== "comparison" ? voiceJob : undefined
   const working = current?.state === "running"
   useEffect(() => {
     if (!open || working) return
@@ -87,6 +89,8 @@ export function VoiceCalibration({ voice, voices, job, ready, busy, t, onRefresh
       </div>}
       {current?.state === "cancelled" && <p role="status">{t("کالیبراسیون لغو شد.", "Calibration cancelled.")}</p>}
       {(error || current?.error) && <p className="error" role="alert" dir="auto">{error || current?.error}</p>}
+      <VoiceComparison voice={voice} endpoint={`${endpoint}/comparison`} busy={busy} ready={ready}
+        job={voiceJob?.mode === "comparison" ? voiceJob : undefined} t={t} onRefresh={onRefresh} />
       {result && <>
         <p dir="auto" className="original">{result.passage}</p>
         <p>{result.scope === "separate_recording" ? t("مرجع ارزیابی، یک ضبط جداگانه است.", "Evaluation uses a separate recording.") :
