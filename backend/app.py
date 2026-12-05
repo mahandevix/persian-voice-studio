@@ -3,6 +3,7 @@ import os
 import platform
 import secrets
 import shlex
+import shutil
 import subprocess
 import sys
 import wave
@@ -64,6 +65,15 @@ class Preferences(BaseModel):
 class VoiceInfo(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     description: str = Field(default="", max_length=400)
+
+
+class CalibrateVoice(BaseModel):
+    evaluation_voice_id: UUID | None = None
+
+
+class ApplyCalibration(BaseModel):
+    run: UUID
+    candidate: int = Field(ge=0, le=5)
 
 
 class Pronunciation(BaseModel):
@@ -193,7 +203,7 @@ def create_app(request_shutdown=None):
             startup_page = "studio" if model_status["ready"] and runtime_status["state"] == "ready" else "setup"
         return {"token": TOKEN, "model": model_status, "runtime": runtime_status,
                 "startup_page": startup_page, "runtime_installation": runtime_installation,
-                "generation": generator.job, "active_device": generator.device,
+                "generation": generator.job, "calibration": generator.calibration, "active_device": generator.device,
                 "preferences": preferences(), "platform": f"{platform.system()} {platform.machine()}",
                 "python": platform.python_version(), "data": str(pending.path), "version": app.version}
 
@@ -234,13 +244,16 @@ def create_app(request_shutdown=None):
         model.cancel.set()
         return {"ok": True}
 
-    def start_generation(job, check=False):
+    def start_generation(job, check=False, calibration=False):
         if not model.status()["ready"] or runtime.job["state"] != "ready":
             raise HTTPException(409, "Finish installing the runtime and model first.")
         if model.job["state"] == "install":
             raise HTTPException(409, "Wait for the model installation to finish.")
         try:
-            return generator.start({**job, "device": device()}, check=check)
+            data = {**job, "device": device()}
+            if calibration:
+                return generator.start(data, calibration=True)
+            return generator.start(data, check=check)
         except RuntimeError as error:
             raise HTTPException(409, str(error)) from error
 
@@ -253,15 +266,26 @@ def create_app(request_shutdown=None):
         text = body.text.strip()
         if not text:
             raise HTTPException(422, "Enter text to synthesize.")
-        voice = get_item("voices", body.voice_id) if body.voice_id else None
         spoken_text = apply_pronunciations(text, pending.list("pronunciations"))
         if len(spoken_text) > TEXT_LIMIT:
             raise HTTPException(422, "The text exceeds the synthesis limit after applying pronunciations.")
-        return start_generation({
-            "text": text, "spoken_text": spoken_text, "options": body.options.model_dump(),
-            "voice_id": voice["id"] if voice else None, "voice": voice["name"] if voice else None,
-            "reference": str(pending.path / "voices" / f"{voice['id']}.wav") if voice else None,
-        })
+        with generator.lock:
+            voice = get_item("voices", body.voice_id) if body.voice_id else None
+            profile = voice.get("fidelity") if voice else None
+            options = body.options.model_dump()
+            reference = pending.path / "voices" / f"{voice['id']}.wav" if voice else None
+            if profile:
+                options = {**profile["options"], **body.options.model_dump(exclude_unset=True)}
+                if profile["file"]:
+                    selected = pending.path / "fidelity" / voice["id"] / profile["file"]
+                    if not selected.is_file():
+                        raise HTTPException(409, "The selected reference clip is missing. Restore the original reference or recalibrate.")
+                    reference = selected
+            return start_generation({
+                "text": text, "spoken_text": spoken_text, "options": options,
+                "voice_id": voice["id"] if voice else None, "voice": voice["name"] if voice else None,
+                "reference": str(reference) if reference else None,
+            })
 
     @app.get("/api/pronunciations")
     def pronunciations():
@@ -302,10 +326,13 @@ def create_app(request_shutdown=None):
             raise HTTPException(415, "Choose a WAV, MP3, FLAC, or OGG recording.")
         if runtime.job["state"] != "ready":
             raise HTTPException(409, "Install the audio runtime first.")
+        import numpy as np
         import soundfile as sf
         key = uuid4().hex
         raw = pending.path / "tmp" / key
         path = pending.path / "voices" / f"{key}.wav"
+        original = pending.path / "voices" / f"{key}.original"
+        saved = False
         try:
             size = 0
             with raw.open("wb") as file:
@@ -328,29 +355,155 @@ def create_app(request_shutdown=None):
                             "message": "Use a recording at 8–96 kHz with up to 8 channels.",
                         })
                     waveform = stream.read(dtype="float32", always_2d=True).mean(axis=1)
+                    if not np.isfinite(waveform).all():
+                        raise HTTPException(422, {"code": "voice_decode", "message": "The recording contains invalid audio samples."})
                     if not (abs(waveform) > 0.001).any():
                         raise HTTPException(422, {"code": "voice_silent", "message": "The recording is silent."})
                     sf.write(path, waveform, stream.samplerate, format="WAV", subtype="PCM_16")
                 return duration
             duration = await asyncio.to_thread(convert)
-            return pending.put("voices", {"id": key, "name": name.strip(), "description": description.strip(), "duration": duration})
+            raw.replace(original)
+            item = pending.put("voices", {"id": key, "name": name.strip(), "description": description.strip(),
+                                          "duration": duration, "original_extension": Path(audio.filename).suffix.lower()})
+            saved = True
+            return item
         except sf.LibsndfileError as error:
-            path.unlink(missing_ok=True)
             raise HTTPException(422, {"code": "voice_decode", "message": "This audio file could not be decoded."}) from error
         finally:
             raw.unlink(missing_ok=True)
+            if not saved:
+                path.unlink(missing_ok=True)
+                original.unlink(missing_ok=True)
 
     @app.put("/api/voices/{key}")
     def edit_voice(key: UUID, info: VoiceInfo):
-        item = get_item("voices", key)
         if not info.name.strip():
             raise HTTPException(422, "Enter a voice name.")
-        return pending.put("voices", {**item, "name": info.name.strip(), "description": info.description.strip()})
+        with generator.lock:
+            item = get_item("voices", key)
+            return pending.put("voices", {**item, "name": info.name.strip(), "description": info.description.strip()})
 
     @app.get("/api/voices/{key}/audio")
     def voice_audio(key: UUID):
         get_item("voices", key)
         return FileResponse(pending.path / "voices" / f"{key.hex}.wav", media_type="audio/wav")
+
+    @app.get("/api/voices/{key}/original")
+    def voice_original(key: UUID):
+        item = get_item("voices", key)
+        path = pending.path / "voices" / f"{key.hex}.original"
+        if not path.is_file():
+            path = pending.path / "voices" / f"{key.hex}.wav"
+        extension = item.get("original_extension", ".wav") if path.suffix == ".original" else ".wav"
+        return FileResponse(path, filename=f"{key.hex}{extension}")
+
+    @app.get("/api/voices/{key}/fidelity")
+    def voice_fidelity(key: UUID):
+        from .reference_audio import analyze, read_reference
+
+        get_item("voices", key)
+        try:
+            quality = analyze(*read_reference(pending.path / "voices" / f"{key.hex}.wav"))[0]
+        except (OSError, RuntimeError, ValueError) as error:
+            raise HTTPException(422, "The reference recording could not be analyzed.") from error
+        return {"quality": quality, "result": pending.get("calibration", key.hex)}
+
+    @app.post("/api/voices/{key}/fidelity")
+    def calibrate_voice(key: UUID, body: CalibrateVoice):
+        with generator.lock:
+            get_item("voices", key)
+            evaluation = None
+            if body.evaluation_voice_id:
+                if body.evaluation_voice_id == key:
+                    raise HTTPException(422, "Choose a separate recording of the same speaker.")
+                other = get_item("voices", body.evaluation_voice_id)
+                evaluation = pending.path / "voices" / f"{other['id']}.wav"
+            baseline = Options().model_dump()
+            conservative = Options(exaggeration=0.40, temperature=0.45, cfg_weight=0.45).model_dump()
+            return start_generation({
+                "voice_id": key.hex,
+                "reference": pending.path / "voices" / f"{key.hex}.wav",
+                "evaluation": evaluation,
+                "scoring_models": pending.path / "models" / "fidelity",
+                "embedding_cache": pending.path / "fidelity" / key.hex / "embeddings",
+                "settings": {"default": baseline, "conservative": conservative},
+            }, calibration=True)
+
+    @app.post("/api/calibration/{job}/cancel")
+    def cancel_calibration(job: UUID):
+        return generator.stop(calibration_id=job.hex)
+
+    @app.get("/api/voices/{key}/fidelity/{run}/samples/{sample}")
+    def calibration_audio(key: UUID, run: UUID, sample: int):
+        result = pending.get("calibration", key.hex)
+        if not result or result["run"] != run.hex or not 0 <= sample < len(result["candidates"]):
+            raise HTTPException(404, "Calibration sample not found.")
+        path = pending.path / "fidelity" / key.hex / "runs" / run.hex / f"sample-{sample}.wav"
+        if not path.is_file():
+            raise HTTPException(404, "Calibration sample not found.")
+        return FileResponse(path, media_type="audio/wav")
+
+    @app.get("/api/voices/{key}/fidelity/reference")
+    def selected_reference(key: UUID):
+        item = get_item("voices", key)
+        filename = (item.get("fidelity") or {}).get("file")
+        path = (pending.path / "fidelity" / key.hex / filename if filename
+                else pending.path / "voices" / f"{key.hex}.wav")
+        if not path.is_file():
+            raise HTTPException(404, "Reference clip not found.")
+        return FileResponse(path, media_type="audio/wav")
+
+    @app.put("/api/voices/{key}/fidelity")
+    def apply_calibration(key: UUID, body: ApplyCalibration):
+        with generator.lock:
+            if generator.active:
+                raise HTTPException(409, "Wait for the current audio job to finish.")
+            item = get_item("voices", key)
+            result = pending.get("calibration", key.hex)
+            if not result or result["run"] != body.run.hex or body.candidate >= len(result["candidates"]):
+                raise HTTPException(404, "Calibration sample not found.")
+            candidate = result["candidates"][body.candidate]
+            if not candidate["usable_audio"]:
+                raise HTTPException(422, "Choose a sample with usable audio.")
+            folder = pending.path / "fidelity" / key.hex
+            filename = None
+            if candidate["reference"]:
+                source = folder / "runs" / body.run.hex / f"reference-{candidate['reference']}.wav"
+                if not source.is_file():
+                    raise HTTPException(404, "Calibration reference clip not found.")
+                filename = f"selected-{body.run.hex}-{body.candidate}.wav"
+                staging = folder / f"{uuid4().hex}.tmp"
+                try:
+                    shutil.copyfile(source, staging)
+                    staging.replace(folder / filename)
+                finally:
+                    staging.unlink(missing_ok=True)
+            item["fidelity"] = {
+                "file": filename, "options": candidate["options"], "interval": candidate["interval"],
+                "run": body.run.hex, "candidate": body.candidate,
+            }
+            return save_profile(item)
+
+    def save_profile(item):
+        pending.put("voices", item)
+        folder = pending.path / "fidelity" / item["id"]
+        selected = (item.get("fidelity") or {}).get("file")
+        for old in folder.glob("selected-*.wav"):
+            if old.name != selected:
+                try:
+                    old.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        return item
+
+    @app.delete("/api/voices/{key}/fidelity")
+    def reset_profile(key: UUID):
+        with generator.lock:
+            if generator.active:
+                raise HTTPException(409, "Wait for the current audio job to finish.")
+            item = get_item("voices", key)
+            item.pop("fidelity", None)
+            return save_profile(item)
 
     @app.get("/api/history")
     def history():
@@ -418,10 +571,29 @@ def create_app(request_shutdown=None):
 
     @app.delete("/api/voices/{key}")
     def delete_voice(key: UUID):
-        if generator.active:
-            raise HTTPException(409, "Stop generation before deleting a voice.")
-        generator.stop()
-        return remove("voices", key, "voices")
+        with generator.lock:
+            if generator.active:
+                raise HTTPException(409, "Stop the audio job before deleting a voice.")
+            get_item("voices", key)
+            generator.stop()
+            paths = [pending.path / "voices" / f"{key.hex}{extension}" for extension in (".wav", ".original")]
+            paths.append(pending.path / "fidelity" / key.hex)
+            staging = pending.path / "tmp" / f"delete-{uuid4().hex}"
+            staging.mkdir(mode=0o700)
+            moved = []
+            try:
+                for path in paths:
+                    if path.exists():
+                        path.replace(staging / path.name)
+                        moved.append(path)
+                pending.delete_voice(key.hex)
+            except Exception:
+                for path in reversed(moved):
+                    (staging / path.name).replace(path)
+                staging.rmdir()
+                raise
+            shutil.rmtree(staging, ignore_errors=True)
+            return {"ok": True}
 
     def remove_history(key: UUID):
         result = remove("history", key, "output")

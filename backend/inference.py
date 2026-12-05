@@ -63,6 +63,19 @@ def load_engine(directory, device):
     return engine
 
 
+def synthesize_file(engine, text, reference, options, path):
+    import numpy as np
+
+    audio = engine.synthesize(text, audio_prompt_path=reference, **options)
+    if not np.isfinite(audio).all():
+        raise ValueError("The engine produced invalid audio samples.")
+    pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as output:
+        output.setparams((1, 2, engine.sr, 0, "NONE", "not compressed"))
+        output.writeframes(pcm.tobytes())
+    return len(pcm) / engine.sr
+
+
 def worker(connection, directory, device):
     # Spawn inherits the parent's module search path. Prefer the actual Python
     # interpreter's model environment over packages from the web environment.
@@ -86,13 +99,19 @@ def worker(connection, directory, device):
                     raise ValueError("The test produced no usable sound.")
                 connection.send({"ok": True})
                 continue
-            import numpy as np
-            audio = engine.synthesize(job.get("spoken_text", job["text"]),
-                                      audio_prompt_path=job.get("reference"), **job["options"])
-            pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2")
-            with wave.open(job["output"], "wb") as output:
-                output.setparams((1, 2, engine.sr, 0, "NONE", "not compressed"))
-                output.writeframes(pcm.tobytes())
-            connection.send({"duration": len(pcm) / engine.sr})
+            if job.get("calibration"):
+                from .calibration import calibration_result
+
+                def progress(phase, completed, total):
+                    connection.send({"progress": {"phase": phase, "completed": completed, "total": total}})
+
+                def generate_passage(text, reference, options, output):
+                    synthesize_file(engine, text, reference, options, output)
+
+                connection.send(calibration_result(job, generate_passage, progress))
+                continue
+            duration = synthesize_file(engine, job.get("spoken_text", job["text"]),
+                                       job.get("reference"), job["options"], job["output"])
+            connection.send({"duration": duration})
         except Exception as error:
             connection.send({"error": f"{type(error).__name__}: {error}"})

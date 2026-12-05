@@ -30,4 +30,35 @@ In `frontend`, run `npm install` and `npm run build` with Node 22.12 or later. R
 
 Web dependencies live in `.venv-web`. The engine uses `.venv`, which allows existing installations to reuse their engine packages. For release builds, run `python scripts/package.py Vajin-v0.1.4.zip` after building the frontend.
 
+### Experimental voice calibration
+
+Build the frontend from this branch and start Vajin from this checkout. To keep test uploads, profiles, and output separate from your regular Vajin data, run these commands from the branch root:
+
+```bash
+export PVS_DATA_DIR="$PWD/.qa-data" PVS_PORT=18014
+./start.command
+```
+
+```powershell
+$env:PVS_DATA_DIR = Join-Path (Get-Location) '.qa-data'
+$env:PVS_PORT = '18014'
+.\start.bat
+```
+
+In **Setup**, prepare the regular Vajin engine and model. Keep the environment variables above when downloading the optional local scoring models. On macOS:
+
+```bash
+.venv/bin/python -m pip install -r backend/requirements-fidelity.txt
+.venv/bin/python -m backend.fidelity_metrics
+```
+
+On Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-fidelity.txt
+.\.venv\Scripts\python.exe -m backend.fidelity_metrics
+```
+
+Open **Voices → Experimental voice calibration** on a profile. For the clearest comparison, add a second recording of the same speaker under its own profile and select it for evaluation. Generate comparison samples, audition them, and save the preferred sample for the voice. The chosen clip and settings become that voice’s defaults in Studio. The original can be restored from the same panel. With the optional models unavailable, the panel still generates samples for manual selection.
+
 [Model integration](docs/model-integration.md) · [OpenAPI documentation](http://127.0.0.1:8000/docs) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [MIT license](LICENSE)

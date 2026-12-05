@@ -1,0 +1,4 @@
+# Optional scoring tools. Install into the existing Chatterbox engine environment.
+-c requirements-engine.txt
+speechbrain==1.0.3
+faster-whisper==1.2.1

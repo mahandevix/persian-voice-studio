@@ -8,6 +8,7 @@ import { PronunciationDialog, PronunciationPage, selectedPronunciationWord } fro
 import { ReferenceVoiceDialog } from "./reference-voice"
 import { RestartInstructions, StopServerButton, type StopResult } from "./server-stop"
 import { Button, Select } from "./ui"
+import { VoiceCalibration } from "./voice-calibration"
 import "./style.css"
 
 const defaults: Options = { exaggeration: .55, temperature: .60, cfg_weight: .50, repetition_penalty: 1.6, seed: null }
@@ -327,8 +328,27 @@ function App() {
     setOptions(entry.options)
     setPage("studio")
   }
+  const selectVoice = (id: string) => {
+    setVoice(id)
+    const saved = voices.find(item => item.id === id)?.fidelity
+    // Keep custom settings when switching between voices without a calibrated profile.
+    if (saved || voices.find(item => item.id === voice)?.fidelity) {
+      setOptions(saved?.options ?? defaults)
+      setPreset(saved ? "" : "Default")
+    }
+  }
+  const saveVoiceCalibration = (saved: Voice) => {
+    setVoices(current => current.map(item => item.id === saved.id ? saved : item))
+    if (voice === saved.id) {
+      setOptions(saved.fidelity?.options ?? defaults)
+      setPreset(saved.fidelity ? "" : "Default")
+    }
+  }
   const ready = status?.model.ready && status?.runtime.state === "ready"
   const running = status?.generation.state === "running"
+  const calibrating = status?.calibration.state === "running"
+  const busy = running || calibrating
+  const selectedFidelity = voices.find(item => item.id === voice)?.fidelity
   const entry = status?.generation.item
   const audioById = useMemo(() => new Map(history.map(item => [item.id, item])), [history])
   const clips = paragraphs.map(paragraph => audioById.get(narrationAudio.get(paragraph.key) ?? ""))
@@ -424,7 +444,7 @@ function App() {
                           setAddingVoice(true)
                           setPage("voices")
                         }
-                        else setVoice(selected)
+                        else selectVoice(selected)
                       }}>
                         <option value="">{t("صدای پیش‌فرض مدل", "Model default voice")}</option>
                         {voices.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
@@ -432,14 +452,16 @@ function App() {
                       </Select>
                     </label>
                     {voice && <audio controls preload="metadata"
-                      aria-label={t("پیش‌نمایش صدای مرجع", "Reference voice preview")} src={`/api/voices/${voice}/audio`} />}
+                      aria-label={t("پیش‌نمایش صدای مرجع", "Reference voice preview")}
+                      src={selectedFidelity ? `/api/voices/${voice}/fidelity/reference?v=${selectedFidelity.run}-${selectedFidelity.candidate}` : `/api/voices/${voice}/audio`} />}
                   </div>
                   <label>{t("پیش‌تنظیم", "Preset")}<Select value={preset} onChange={event => { setPreset(event.target.value); setOptions({ ...defaults, exaggeration: presets.find(item => item[0] === event.target.value)?.[2] ?? defaults.exaggeration }) }}><option value="" disabled>{t("سفارشی", "Custom")}</option>{presets.map(([en, fa]) => <option key={en} value={en}>{t(fa, en)}</option>)}</Select></label>
                   <AdvancedSettings t={t} options={options}
                     onChange={next => { setOptions(next); setPreset("") }}
                     onReset={() => { setOptions(defaults); setPreset("Default") }} />
                   {running ? <Button className="w-full generate-action" variant="outline" onClick={() => action("generate/cancel")}>{t("لغو تولید", "Cancel generation")}</Button> :
-                    !paragraphMode && <Button className="w-full generate-action" disabled={!ready || !text.trim() || editorOverLimit || Boolean(activeParagraph)} onClick={() => generate(text, voice, options)}><MusicIcon size={16} />{t("تولید صدا", "Generate speech")}</Button>}
+                    !paragraphMode && <Button className="w-full generate-action" disabled={!ready || calibrating || !text.trim() || editorOverLimit || Boolean(activeParagraph)} onClick={() => generate(text, voice, options)}><MusicIcon size={16} />{t("تولید صدا", "Generate speech")}</Button>}
+                  {calibrating && <p role="status">{t("کالیبراسیون صدا در حال اجراست.", "Voice calibration is running.")}</p>}
                 </Panel>
                 <Panel title={t("راهنمای ثبت تلفظ", "Pronunciation help")} icon={<HelpIcon size={18} />}>
                   <p id="pronunciation-hint" className="pronunciation-hint">
@@ -451,7 +473,7 @@ function App() {
               </div>
               <Panel className="output-panel" title={paragraphMode ? t("بخش‌های نریشن", "Narration sections") : t("خروجی صدا", "Audio output")} icon={<MusicIcon size={18} />}>
                   {paragraphMode ? <NarrationOutput paragraphs={paragraphs} clips={clips} active={activeParagraph} t={t}
-                    busy={running || Boolean(activeParagraph)} canGenerate={Boolean(ready) && !editorOverLimit} exporting={exportingNarration} language={pref.language}
+                    busy={busy || Boolean(activeParagraph)} canGenerate={Boolean(ready) && !editorOverLimit} exporting={exportingNarration} language={pref.language}
                     downloadUrl={downloadUrl} downloadLink={narrationDownloadLink} exportError={narrationExportError}
                     onGenerate={generateParagraph} onExport={() => downloadNarration(clipIds)} /> :
                     running ? <div role="status">
@@ -460,7 +482,7 @@ function App() {
                       </p>
                       <progress aria-label={t("وضعیت تولید صدا", "Speech generation status")} />
                     </div> : entry ?
-                    <><AudioOutput entry={entry} t={t} showGenerationTime /><div className="row"><Button variant="outline" onClick={() => generate(entry.text, entry.voice_id ?? "", entry.options)}><RepeatIcon size={16} />{t("تولید دوباره", "Regenerate")}</Button><Button variant="ghost" onClick={() => { if (confirm(t("این خروجی حذف شود؟", "Delete this audio?"))) void action(`history/${entry.id}`, "DELETE") }}>{t("حذف", "Delete")}</Button></div></> :
+                    <><AudioOutput entry={entry} t={t} showGenerationTime /><div className="row"><Button variant="outline" disabled={calibrating} onClick={() => generate(entry.text, entry.voice_id ?? "", entry.options)}><RepeatIcon size={16} />{t("تولید دوباره", "Regenerate")}</Button><Button variant="ghost" onClick={() => { if (confirm(t("این خروجی حذف شود؟", "Delete this audio?"))) void action(`history/${entry.id}`, "DELETE") }}>{t("حذف", "Delete")}</Button></div></> :
                     <div className="empty-state"><MusicIcon size={24} /><p>{t("خروجی پس از تولید در اینجا نمایش داده می‌شود.", "Generated audio appears here.")}</p></div>}
                   {!paragraphMode && status.generation.error && <p className="error" dir="auto">{status.generation.error}</p>}
                 </Panel>
@@ -479,10 +501,13 @@ function App() {
                 </form> : item.description && <p>{item.description}</p>}
                 <audio controls preload="none" src={`/api/voices/${item.id}/audio`}
                   aria-label={t(`پخش صدای ${item.name}`, `Play ${item.name}`)} />
+                <VoiceCalibration voice={item} voices={voices} job={status.calibration} ready={Boolean(ready)}
+                  busy={busy} t={t} onRefresh={refresh} onSave={saveVoiceCalibration} />
                 <div className="row">
-                  <Button variant="outline" onClick={() => { setVoice(item.id); setPage("studio") }}>{t("استفاده در استودیو", "Use in Studio")}</Button>
+                  <Button variant="outline" onClick={() => { selectVoice(item.id); setPage("studio") }}>{t("استفاده در استودیو", "Use in Studio")}</Button>
+                  {item.original_extension && <a href={`/api/voices/${item.id}/original`}>{t("دریافت فایل اصلی", "Download original")}</a>}
                   <Button variant="ghost" onClick={() => setEditing(item)}>{t("ویرایش", "Edit")}</Button>
-                  <Button variant="ghost" onClick={async () => { if (confirm(t("این صدا حذف شود؟", "Delete this voice?")) && await action(`voices/${item.id}`, "DELETE") && voice === item.id) setVoice("") }}>{t("حذف", "Delete")}</Button>
+                  <Button variant="ghost" disabled={busy} onClick={async () => { if (confirm(t("این صدا حذف شود؟", "Delete this voice?")) && await action(`voices/${item.id}`, "DELETE") && voice === item.id) selectVoice("") }}>{t("حذف", "Delete")}</Button>
                 </div>
               </Panel>)}
             </div>
@@ -497,7 +522,7 @@ function App() {
                 <details><summary>{t("متن و تنظیمات", "Text and settings")}</summary><p dir="auto" className="original">{item.text}</p><pre dir="ltr">{JSON.stringify(item.options, null, 2)}</pre></details>
                 <AudioOutput entry={item} t={t} />
                 <div className="row"><Button variant="outline" onClick={() => reuse(item)}>{t("باز کردن در استودیو", "Reuse in Studio")}</Button>
-                  <Button variant="outline" disabled={!ready || running || Boolean(item.voice_id && !voices.some(saved => saved.id === item.voice_id))} onClick={() => { reuse(item); void generate(item.text, item.voice_id ?? "", item.options) }}>{t("تولید دوباره", "Regenerate")}</Button>
+                  <Button variant="outline" disabled={!ready || busy || Boolean(item.voice_id && !voices.some(saved => saved.id === item.voice_id))} onClick={() => { reuse(item); void generate(item.text, item.voice_id ?? "", item.options) }}>{t("تولید دوباره", "Regenerate")}</Button>
                   <Button variant="ghost" onClick={() => { if (confirm(t("این خروجی حذف شود؟", "Delete this audio?"))) void action(`history/${item.id}`, "DELETE") }}>{t("حذف", "Delete")}</Button></div>
               </Panel>)}
             </div>
@@ -513,7 +538,7 @@ function App() {
                 <p dir="ltr">Chatterbox Persian Expressive V{status.model.version}</p>
                 <label>{t("دستگاه پردازش", "Processing device")}<Select value={pref.device} onChange={event => action("preferences", "PUT", { ...pref, device: event.target.value })}><option value="auto">{t("خودکار", "Auto")}</option>{[...new Set([...status.runtime.devices, pref.device])].filter(item => item !== "auto").map(item => <option key={item} value={item}>{item.toUpperCase()}</option>)}</Select></label>
                 <p>{t("دستگاه فعال", "Active device")} · {status.active_device?.toUpperCase() ?? "—"}</p>
-                <div className="row"><Button variant="outline" onClick={() => setPage("setup")}>{t("مدیریت راه‌اندازی", "Manage setup")}</Button><Button variant="outline" disabled={running} onClick={() => action("model/unload")}>{t("آزادسازی مدل از حافظه", "Unload model")}</Button></div>
+                <div className="row"><Button variant="outline" onClick={() => setPage("setup")}>{t("مدیریت راه‌اندازی", "Manage setup")}</Button><Button variant="outline" disabled={busy} onClick={() => action("model/unload")}>{t("آزادسازی مدل از حافظه", "Unload model")}</Button></div>
               </Panel>
               <Panel title={t("سازنده", "Creator")} icon={<VoiceIcon size={18} />}>
                 <div className="row spread">

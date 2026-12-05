@@ -210,6 +210,10 @@ textarea.restart-command {
 .studio-controls { grid-area: controls; display: grid; gap: inherit; min-width: 0; }
 .voice-field { display: grid; gap: 4px; min-width: 0; }
 .saved-voice-panel { gap: 8px; }
+.voice-calibration > .stack { margin-block-start: 10px; }
+.calibration-samples { display: grid; gap: 10px; padding: 0; list-style: none; }
+.calibration-samples > li { padding: 12px; border-radius: 12px; background: var(--background); }
+.calibration-samples audio { max-width: 100%; }
 .select-field { position: relative; display: block; min-width: 0; }
 .select-field select { appearance: none; padding-inline-end: 40px; }
 .select-chevron {

@@ -1,7 +1,14 @@
 export type Page = "setup" | "studio" | "voices" | "dictionary" | "history" | "settings"
 export type Prefs = { language: "fa" | "en"; theme: "system" | "dark" | "light"; device: string }
 export type Options = { exaggeration: number; temperature: number; cfg_weight: number; repetition_penalty: number; seed: number | null }
-export type Voice = { id: string; name: string; description: string; duration: number }
+export type Voice = {
+  id: string; name: string; description: string; duration: number; original_extension?: string
+  fidelity?: { options: Options; interval: [number, number] | null; run: string; candidate: number }
+}
+export type CalibrationJob = {
+  state: "idle" | "running" | "done" | "cancelled" | "error"
+  id?: string; voice_id?: string; phase?: string; completed?: number; total?: number; error?: string
+}
 export type Entry = { id: string; text: string; created: string; duration: number; elapsed: number; voice_id: string | null; voice: string | null; model: string; device: string; options: Options }
 export type Status = {
   token: string; platform: string; python: string; data: string; version: string
@@ -20,6 +27,7 @@ export type Status = {
     job: { state: string; error?: string; file?: string; phase?: string; speed?: number }
   }
   generation: { state: string; id?: string; checked?: boolean; item?: Entry; started?: number; device?: string; error?: string }
+  calibration: CalibrationJob
 }
 
 let token = ""

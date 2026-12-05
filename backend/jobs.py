@@ -1,4 +1,5 @@
 import multiprocessing
+import shutil
 import threading
 import time
 from datetime import datetime, timezone
@@ -13,14 +14,15 @@ class Generator:
         self.model = model
         self.storage = storage
         self.context = multiprocessing.get_context("spawn")
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.process = None
         self.connection = None
         self.device = None
         self.job = {"state": "idle"}
+        self.calibration = {"state": "idle"}
         self.active = None
 
-    def start(self, data, check=False):
+    def start(self, data, check=False, calibration=False):
         with self.lock:
             if self.active:
                 raise RuntimeError("Generation is already running.")
@@ -35,11 +37,61 @@ class Generator:
                 child.close()
                 self.device = device
             key = uuid4().hex
-            temporary = self.storage.path / "tmp" / f"{key}.wav"
+            context = {"state": "running", "started": time.time(), "device": device, "id": key}
             self.active = key
-            self.job = {"state": "running", "started": time.time(), "device": device, "id": key}
+            if calibration:
+                work = self.storage.path / "tmp" / key
+                self.calibration = {**context, "voice_id": data["voice_id"], "phase": "loading",
+                                    "completed": 0, "total": 0}
+                threading.Thread(target=self._calibrate, args=(self.connection, key, work, data), daemon=True).start()
+                return self.calibration
+            temporary = self.storage.path / "tmp" / f"{key}.wav"
+            self.job = context
             threading.Thread(target=self._run, args=(self.connection, key, device, temporary, data, check), daemon=True).start()
             return self.job
+
+    def _calibrate(self, connection, key, work, data):
+        try:
+            work.mkdir(mode=0o700)
+            connection.send({**data, "calibration": True, "work": work})
+            while True:
+                result = connection.recv()
+                with self.lock:
+                    if self.active != key:
+                        return
+                    if "progress" in result:
+                        self.calibration = {**self.calibration, **result["progress"]}
+                        continue
+                    if "error" in result:
+                        raise RuntimeError(result["error"])
+                    self._save_calibration(key, work, data["voice_id"], result)
+                    self.calibration = {**self.calibration, "state": "done",
+                                        "completed": self.calibration["total"]}
+                    self.active = None
+                    return
+        except Exception as error:
+            with self.lock:
+                if self.active == key:
+                    self.active = None
+                    self._unload()
+                    self.calibration = {**self.calibration, "state": "error",
+                                        "error": str(error) or "The inference worker exited."}
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+    def _save_calibration(self, key, work, voice_id, result):
+        folder = self.storage.path / "fidelity" / voice_id / "runs"
+        folder.mkdir(parents=True, mode=0o700, exist_ok=True)
+        published = folder / key
+        work.replace(published)
+        try:
+            self.storage.put("calibration", {"id": voice_id, "run": key, **result})
+        except Exception:
+            shutil.rmtree(published, ignore_errors=True)
+            raise
+        for path in folder.iterdir():
+            if path != published:
+                shutil.rmtree(path, ignore_errors=True)
 
     def _run(self, connection, key, device, temporary, data, check):
         started = time.monotonic()
@@ -95,10 +147,16 @@ class Generator:
             self.connection = None
         self.device = None
 
-    def stop(self):
+    def stop(self, calibration_id=None):
         with self.lock:
+            if calibration_id is not None and (self.active != calibration_id
+                                               or self.calibration.get("id") != calibration_id):
+                return self.calibration
             if self.active:
-                self.job = {"state": "cancelled", "id": self.active}
+                if self.calibration.get("id") == self.active:
+                    self.calibration = {**self.calibration, "state": "cancelled"}
+                else:
+                    self.job = {"state": "cancelled", "id": self.active}
             self.active = None
             self._unload()
-            return self.job
+            return self.calibration if calibration_id is not None else self.job
